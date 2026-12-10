@@ -1,0 +1,142 @@
+# Android port — architecture and phase plan
+
+## Status
+
+**Milestone 1 (this change): Vulkan is linked into a real Android app.**
+
+The `android/` project builds an APK whose native library (`libgeneralsx_vulkan.so`) links
+`libvulkan.so`, creates a Vulkan instance, creates a `VkSurfaceKHR` from the app's `SurfaceView`,
+enumerates physical devices, queries surface formats/present modes, and creates a logical device.
+The result is shown on screen and is covered by host unit tests for the report parser.
+
+The game engine is **not** part of the APK yet. Milestone 1 deliberately keeps the native target
+small so the Android build, NDK and Vulkan chain can be verified on their own.
+
+## Target architecture
+
+```
+MainActivity (Java)
+   |  SurfaceView -> android.view.Surface
+   v
+JNI  libgeneralsx_vulkan.so  (C++17, this change)
+   |  vkCreateInstance / vkCreateAndroidSurfaceKHR / vkCreateDevice
+   v
+libvulkan.so (Android loader)  ->  vendor Vulkan driver
+
+Future:
+NativeActivity / SDLActivity (Java)
+   v
+libmain.so / libgenerals.so (engine, cross-compiled with the NDK)
+   |-- SDL3 (window, input, audio, Vulkan surface)
+   |-- renderer: SDL_GPU Vulkan backend, or a native GLES backend
+   `-- game logic, assets from the user's installation
+```
+
+## Toolchain
+
+| Component | Version | Notes |
+| --- | --- | --- |
+| Gradle | 8.9 | wrapper checksum pinned |
+| Android Gradle Plugin | 8.7.3 | supports compileSdk 35 |
+| JDK | 17+ | CI uses Temurin 21 |
+| compileSdk / targetSdk | 35 | |
+| minSdk | 26 | Vulkan 1.0 floor; Android 8.0 |
+| NDK | 27.2.12479018 (r27c) | Vulkan headers 1.3.275 |
+| CMake | 3.22.1 | SDK-provided, used by AGP |
+| ABIs | `arm64-v8a`, `x86_64` | `arm64-v8a` is the device target |
+
+The engine toolchain wrapper is `android/cmake/android.toolchain.cmake`. It resolves the NDK from
+`ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, or the newest NDK under `ANDROID_HOME/ndk`, and defaults to
+`ANDROID_ABI=arm64-v8a`, `ANDROID_PLATFORM=android-26`, `ANDROID_STL=c++_shared`.
+
+```bash
+export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+cmake -S . -B build-android -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=android/cmake/android.toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Release
+```
+
+## Verification
+
+```bash
+# Host unit tests (parser) + APK
+scripts/android/build-apk.sh debug
+
+# Confirm the APK carries the native library and that it needs libvulkan.so
+unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep generalsx_vulkan
+readelf -d android/app/build/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out/lib/arm64-v8a/libgeneralsx_vulkan.so | grep NEEDED
+```
+
+On a device, the screen should report `status: ok`, `surface: created`, and at least one device with
+`logical device: created`.
+
+### Verified in this change
+
+- `:app:testDebugUnitTest` — 6 tests, 0 failures.
+- `:app:assembleDebug` — APK contains `lib/arm64-v8a/libgeneralsx_vulkan.so` and
+  `lib/x86_64/libgeneralsx_vulkan.so`.
+- `llvm-readelf -d` on the arm64 library reports `NEEDED libvulkan.so`, `NEEDED libandroid.so` and
+  `NEEDED liblog.so`.
+- `:app:lintDebug` — passes.
+- `:app:assembleRelease` — produces an unsigned release APK (signing is phase 5).
+- `android/cmake/android.toolchain.cmake` — configures and builds an AArch64 test library.
+
+## Phase plan
+
+### Phase 1 — Android project and Vulkan bootstrap (done)
+
+- Gradle project, AGP, NDK, CMake, SDK packages pinned.
+- JNI library linking `libvulkan.so`, `libandroid.so`, `liblog.so`.
+- `VkInstance` -> `VkSurfaceKHR` -> physical-device enumeration -> `VkDevice`.
+- Host unit tests for the probe report parser.
+- CI workflow `.github/workflows/android.yml`.
+
+### Phase 2 — Engine cross-compile
+
+- Configure the existing CMake tree with the NDK toolchain wrapper.
+- Classify `__linux__` guards: NDK Clang defines `__linux__` for Android, so Linux-only code
+  (inotify, `/proc/self/exe`, fontconfig, X11/Wayland) must not compile on Android.
+- Add `__ANDROID__` branches for executable path, threads, time, and file-system helpers.
+- Produce `libmain.so` / `libgenerals.so` for `arm64-v8a`.
+
+Configuring the existing tree with `android/cmake/android.toolchain.cmake` already succeeds. The
+first compile blockers observed from a `core_wwmath` build are:
+
+- `Dependencies/Miles/MiniMiles.cpp` includes `<windows.h>` and uses `CRITICAL_SECTION`,
+  `CreateThread`, `Interlocked*`, `Sleep` and `__stdcall`. Android needs a miniaudio/AAudio backend,
+  not a Windows compatibility shim.
+- `Core/Libraries/Source/WWVegas/WWSaveLoad/pointerremap.h` includes `osdep/osdep.h` under `_UNIX`,
+  but that header is not in this tree. Decide whether Android defines `_UNIX` or provide the POSIX
+  shim.
+- CMake's `FindThreads` reports no `pthread` library. Bionic has pthreads inside libc, so verify
+  `CMAKE_HAVE_LIBC_PTHREAD` before depending on `Threads::Threads`.
+
+### Phase 3 — Platform layer
+
+- SDL3 for the window, input and audio (AAudio/OpenSL ES backends).
+- `SDLActivity` (or a subclass) to load the engine and hand it the surface.
+- Storage: the engine needs real POSIX paths, not SAF `content://` URIs.
+- Touch input mapping and a minimal launcher for game data selection.
+
+### Phase 4 — Renderer
+
+- Choose the backend for this codebase: SDL_GPU Vulkan (matches the current x64 Vulkan fork) or a
+  native GLES renderer. The choice is compile-time, not a runtime fallback.
+- Port the Direct3D-shaped front end to the chosen backend and validate on a real device.
+
+### Phase 5 — Packaging
+
+- Stage the engine `.so` files and user-supplied game data; no game assets are committed.
+- Release signing, versioning, and a device test matrix.
+
+## Constraints and notes
+
+- **No game data in the repository.** The user must provide a legitimate Generals / Zero Hour
+  installation.
+- **NDK Clang defines `__linux__`.** Treat `__linux__` as "POSIX, maybe Android"; use `__ANDROID__`
+  for Android-only paths.
+- **Vulkan is optional at install time.** The manifest declares it `required=false` so the APK
+  installs on GLES-only devices; the probe reports the real capability.
+- **This repository is based on the x64 Vulkan fork of TheSuperHackers/GeneralsGameCode**, not on
+  the `Generals-Reforged-Android` reference repository. The reference was used for Android/Gradle
+  conventions (NDK toolchain wrapper, Vulkan probe shape, manifest features), not copied wholesale.

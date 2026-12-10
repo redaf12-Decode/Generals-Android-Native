@@ -69,3 +69,11 @@ __pycache__/
 *.pyc
 # Patched DXVK build tree (tools/dxvk/build-dxvk.ps1)
 /tools/dxvk/work/
+
+## Android / Gradle
+/android/local.properties
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+*.apk
+*.aab

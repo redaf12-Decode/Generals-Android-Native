@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GeneralsX</string>
+    <string name="vulkan_title">Vulkan bootstrap</string>
+    <string name="vulkan_probing">Probing Vulkan…</string>
+    <string name="vulkan_reprobe">Re-probe</string>
+    <string name="vulkan_hint">This build links libvulkan.so and creates a VkSurfaceKHR on the Android window. It does not start the game yet.</string>
+</resources>

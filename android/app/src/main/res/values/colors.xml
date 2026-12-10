@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gx_background">#FF0E1116</color>
+    <color name="gx_panel">#E6101418</color>
+    <color name="gx_accent">#FFFFD54F</color>
+    <color name="gx_text">#FFE6E8EB</color>
+    <color name="ic_launcher_background">#FF0B3D2E</color>
+</resources>
