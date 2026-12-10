@@ -698,6 +698,9 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
         std::lock_guard<std::mutex> lock(sceneMutex_);
         scenes.swap(sceneDraws_);
     }
+    if (sceneDemoEnabled_) {
+        AppendSceneDemo(scenes);
+    }
     if (!scenes.empty() && scenePipeline_ != VK_NULL_HANDLE) {
         size_t totalVertices = 0;
         for (const SceneDraw& scene : scenes) {

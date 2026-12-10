@@ -21,5 +21,7 @@ public final class GameRenderer {
 
     public static native void nativeSceneTest();
 
+    public static native void nativeSceneDemo(boolean enabled);
+
     public static native int nativeRunEngine(String gamePath);
 }

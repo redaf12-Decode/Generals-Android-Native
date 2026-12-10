@@ -4,6 +4,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 
@@ -17,6 +18,69 @@ void LogInfo(const char* message) {
 
 void LogError(const char* message, VkResult result) {
     __android_log_print(ANDROID_LOG_ERROR, kTag, "%s (VkResult=%d)", message, static_cast<int>(result));
+}
+
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+};
+
+Vec3 Subtract(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+float Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec3 Cross(const Vec3& a, const Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+Vec3 Normalize(const Vec3& v) {
+    const float length = std::sqrt(Dot(v, v));
+    if (length <= 0.00001f) {
+        return {0.0f, 0.0f, 0.0f};
+    }
+    return {v.x / length, v.y / length, v.z / length};
+}
+
+void MakeLookAt(const Vec3& eye, const Vec3& target, const Vec3& up, float out[16]) {
+    const Vec3 forward = Normalize(Subtract(target, eye));
+    const Vec3 side = Normalize(Cross(forward, up));
+    const Vec3 correctedUp = Cross(side, forward);
+    out[0] = side.x;
+    out[1] = correctedUp.x;
+    out[2] = -forward.x;
+    out[3] = 0.0f;
+    out[4] = side.y;
+    out[5] = correctedUp.y;
+    out[6] = -forward.y;
+    out[7] = 0.0f;
+    out[8] = side.z;
+    out[9] = correctedUp.z;
+    out[10] = -forward.z;
+    out[11] = 0.0f;
+    out[12] = -Dot(side, eye);
+    out[13] = -Dot(correctedUp, eye);
+    out[14] = Dot(forward, eye);
+    out[15] = 1.0f;
+}
+
+void MakePerspective(float fovRadians, float aspect, float nearZ, float farZ, float out[16]) {
+    const float f = 1.0f / std::tan(fovRadians * 0.5f);
+    std::memset(out, 0, 16 * sizeof(float));
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (farZ + nearZ) / (nearZ - farZ);
+    out[11] = -1.0f;
+    out[14] = (2.0f * farZ * nearZ) / (nearZ - farZ);
+}
+
+void Multiply(const float a[16], const float b[16], float out[16]) {
+    for (int column = 0; column < 4; ++column) {
+        for (int row = 0; row < 4; ++row) {
+            float value = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                value += a[k * 4 + row] * b[column * 4 + k];
+            }
+            out[column * 4 + row] = value;
+        }
+    }
 }
 
 }  // namespace
@@ -224,6 +288,95 @@ void VulkanRenderer::AddSceneMesh(const float mvp[16], const SceneVertex* vertic
     if (sceneDraws_.size() < 4096) {
         sceneDraws_.push_back(std::move(draw));
     }
+}
+
+void VulkanRenderer::SetSceneCamera(const float eye[3], const float target[3],
+                                    const float up[3], float fovRadians,
+                                    float nearZ, float farZ) {
+    if (eye == nullptr || target == nullptr || up == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(sceneCameraMutex_);
+    std::memcpy(sceneCamera_.eye, eye, sizeof(sceneCamera_.eye));
+    std::memcpy(sceneCamera_.target, target, sizeof(sceneCamera_.target));
+    std::memcpy(sceneCamera_.up, up, sizeof(sceneCamera_.up));
+    sceneCamera_.fovRadians = fovRadians;
+    sceneCamera_.nearZ = nearZ;
+    sceneCamera_.farZ = farZ;
+}
+
+void VulkanRenderer::SetSceneDemo(bool enabled) {
+    sceneDemoEnabled_ = enabled;
+}
+
+void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes) {
+    SceneCamera camera;
+    {
+        std::lock_guard<std::mutex> lock(sceneCameraMutex_);
+        camera = sceneCamera_;
+    }
+
+    float view[16];
+    float projection[16];
+    float mvp[16];
+    MakeLookAt({camera.eye[0], camera.eye[1], camera.eye[2]},
+               {camera.target[0], camera.target[1], camera.target[2]},
+               {camera.up[0], camera.up[1], camera.up[2]}, view);
+    const float aspect = swapchainExtent_.height == 0
+                             ? 1.0f
+                             : static_cast<float>(swapchainExtent_.width) /
+                                   static_cast<float>(swapchainExtent_.height);
+    MakePerspective(camera.fovRadians, aspect, camera.nearZ, camera.farZ, projection);
+    Multiply(projection, view, mvp);
+
+    SceneDraw draw;
+    std::memcpy(draw.mvp, mvp, sizeof(draw.mvp));
+    constexpr int kCells = 28;
+    constexpr float kSpacing = 1.0f;
+    const float origin = -0.5f * (kCells - 1) * kSpacing;
+    draw.vertices.reserve(kCells * kCells * 6);
+
+    auto height = [&](int xIndex, int zIndex) {
+        const float x = origin + xIndex * kSpacing;
+        const float z = origin + zIndex * kSpacing;
+        return std::sin(x * 0.35f) * std::cos(z * 0.35f) * 2.2f;
+    };
+    auto color = [](float y) {
+        const float t = std::clamp((y + 2.2f) / 4.4f, 0.0f, 1.0f);
+        return SceneVertex{0.0f, 0.0f, 0.0f,
+                           0.18f + 0.32f * t, 0.55f + 0.25f * (1.0f - t),
+                           0.18f, 1.0f};
+    };
+
+    for (int zIndex = 0; zIndex < kCells - 1; ++zIndex) {
+        for (int xIndex = 0; xIndex < kCells - 1; ++xIndex) {
+            const float x0 = origin + xIndex * kSpacing;
+            const float x1 = x0 + kSpacing;
+            const float z0 = origin + zIndex * kSpacing;
+            const float z1 = z0 + kSpacing;
+            const float y00 = height(xIndex, zIndex);
+            const float y10 = height(xIndex + 1, zIndex);
+            const float y01 = height(xIndex, zIndex + 1);
+            const float y11 = height(xIndex + 1, zIndex + 1);
+
+            SceneVertex v00 = color(y00);
+            v00.x = x0; v00.y = y00; v00.z = z0;
+            SceneVertex v10 = color(y10);
+            v10.x = x1; v10.y = y10; v10.z = z0;
+            SceneVertex v01 = color(y01);
+            v01.x = x0; v01.y = y01; v01.z = z1;
+            SceneVertex v11 = color(y11);
+            v11.x = x1; v11.y = y11; v11.z = z1;
+
+            draw.vertices.push_back(v00);
+            draw.vertices.push_back(v10);
+            draw.vertices.push_back(v11);
+            draw.vertices.push_back(v00);
+            draw.vertices.push_back(v11);
+            draw.vertices.push_back(v01);
+        }
+    }
+    scenes.push_back(std::move(draw));
 }
 
 void VulkanRenderer::AddSceneTestTriangle() {

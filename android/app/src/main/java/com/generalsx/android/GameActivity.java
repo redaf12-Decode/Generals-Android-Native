@@ -83,6 +83,8 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
         if (runEngine && engineThread == null) {
             engineThread = new Thread(() -> GameRenderer.nativeRunEngine(gamePath), "GeneralsEngine");
             engineThread.start();
+        } else if (!runEngine) {
+            GameRenderer.nativeSceneDemo(true);
         }
     }
 
@@ -112,6 +114,7 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
 
     private void stopRenderer() {
         if (rendererStarted) {
+            GameRenderer.nativeSceneDemo(false);
             GameRenderer.nativeStop();
             rendererStarted = false;
         }

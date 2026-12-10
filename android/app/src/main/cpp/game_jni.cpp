@@ -128,11 +128,23 @@ extern "C" void AndroidVulkanSceneTest() {
     }
 }
 
+extern "C" void AndroidVulkanSetSceneDemo(int enabled) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->SetSceneDemo(enabled != 0);
+    }
+}
+
 extern "C" void AndroidInputPushTouch(int action, float x, float y, int pointerId, uint32_t time);
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_generalsx_android_GameRenderer_nativeSceneTest(JNIEnv*, jclass) {
     AndroidVulkanSceneTest();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_generalsx_android_GameRenderer_nativeSceneDemo(JNIEnv*, jclass, jboolean enabled) {
+    AndroidVulkanSetSceneDemo(enabled == JNI_TRUE ? 1 : 0);
 }
 
 extern "C" JNIEXPORT void JNICALL

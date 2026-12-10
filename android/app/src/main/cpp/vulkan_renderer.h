@@ -48,8 +48,13 @@ public:
     };
     void AddSceneMesh(const float mvp[16], const SceneVertex* vertices, size_t vertexCount);
     void AddSceneTestTriangle();
+    void SetSceneCamera(const float eye[3], const float target[3], const float up[3],
+                        float fovRadians, float nearZ, float farZ);
+    void SetSceneDemo(bool enabled);
 
 private:
+    struct SceneDraw;
+    void AppendSceneDemo(std::vector<SceneDraw>& scenes);
     struct DrawVertex {
         float x;
         float y;
@@ -182,6 +187,18 @@ private:
     std::mutex texturedMutex_;
     std::vector<SceneDraw> sceneDraws_;
     std::mutex sceneMutex_;
+
+    struct SceneCamera {
+        float eye[3] = {0.0f, 8.0f, 18.0f};
+        float target[3] = {0.0f, 0.0f, 0.0f};
+        float up[3] = {0.0f, 1.0f, 0.0f};
+        float fovRadians = 1.0471976f;
+        float nearZ = 0.1f;
+        float farZ = 100.0f;
+    };
+    SceneCamera sceneCamera_;
+    std::mutex sceneCameraMutex_;
+    std::atomic<bool> sceneDemoEnabled_{false};
     std::unordered_map<std::string, TextureEntry> textures_;
     std::mutex deviceMutex_;
 
