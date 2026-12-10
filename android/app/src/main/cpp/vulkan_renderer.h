@@ -23,6 +23,9 @@ public:
     void Shutdown();
     void Resize(int width, int height);
 
+    int GetWidth() const { return static_cast<int>(swapchainExtent_.width); }
+    int GetHeight() const { return static_cast<int>(swapchainExtent_.height); }
+
 private:
     bool CreateInstance();
     bool CreateSurface();

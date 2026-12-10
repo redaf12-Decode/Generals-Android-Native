@@ -49,6 +49,27 @@ Java_com_generalsx_android_GameRenderer_nativeStop(JNIEnv*, jclass) {
     }
 }
 
+extern "C" bool AndroidVulkanDisplayIsReady() {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    return gRenderer != nullptr;
+}
+
+extern "C" void AndroidVulkanDisplayGetSize(int* width, int* height) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer && gRenderer->GetWidth() > 0 && gRenderer->GetHeight() > 0) {
+        *width = gRenderer->GetWidth();
+        *height = gRenderer->GetHeight();
+    } else {
+        *width = 1280;
+        *height = 720;
+    }
+}
+
+extern "C" void AndroidVulkanDisplayFrame() {
+    // The VulkanRenderer presentation thread owns the swapchain; the engine
+    // frame hook is the place where scene command buffers will be submitted.
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_generalsx_android_GameRenderer_nativeResize(JNIEnv*, jclass, jint width, jint height) {
     std::lock_guard<std::mutex> lock(gRendererMutex);

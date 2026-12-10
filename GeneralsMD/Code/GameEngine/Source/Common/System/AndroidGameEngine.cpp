@@ -6,10 +6,74 @@
 #include "Common/FunctionLexicon.h"
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/Display.h"
 #include "StdDevice/Common/StdLocalFileSystem.h"
 #include "StdDevice/Common/StdBIGFileSystem.h"
 
 #if defined(__ANDROID__)
+extern "C" bool AndroidVulkanDisplayIsReady();
+extern "C" void AndroidVulkanDisplayGetSize(int* width, int* height);
+extern "C" void AndroidVulkanDisplayFrame();
+
+class VulkanDisplay : public Display
+{
+public:
+    VulkanDisplay() = default;
+    ~VulkanDisplay() override = default;
+
+    void init() override
+    {
+        int width = 1280;
+        int height = 720;
+        AndroidVulkanDisplayGetSize(&width, &height);
+        setWidth(width);
+        setHeight(height);
+        setBitDepth(32);
+        setWindowed(TRUE);
+        DEBUG_LOG(("VulkanDisplay::init ready=%d size=%dx%d",
+                   AndroidVulkanDisplayIsReady() ? 1 : 0, width, height));
+    }
+
+    void reset() override {}
+    void update() override {}
+    void draw() override { AndroidVulkanDisplayFrame(); }
+
+    void doSmartAssetPurgeAndPreload(const char*) override {}
+#if defined(RTS_DEBUG)
+    void dumpAssetUsage(const char*) override {}
+#endif
+    VideoBuffer* createVideoBuffer() override { return nullptr; }
+    void setClipRegion(IRegion2D*) override {}
+    Bool isClippingEnabled() override { return FALSE; }
+    void enableClipping(Bool) override {}
+    void setTimeOfDay(TimeOfDay) override {}
+    void createLightPulse(const Coord3D*, const RGBColor*, Real, Real, UnsignedInt, UnsignedInt) override {}
+    void drawLine(Int, Int, Int, Int, Real, UnsignedInt) override {}
+    void drawLine(Int, Int, Int, Int, Real, UnsignedInt, UnsignedInt) override {}
+    void drawOpenRect(Int, Int, Int, Int, Real, UnsignedInt) override {}
+    void drawFillRect(Int, Int, Int, Int, UnsignedInt) override {}
+    void drawRectClock(Int, Int, Int, Int, Int, UnsignedInt) override {}
+    void drawRemainingRectClock(Int, Int, Int, Int, Int, UnsignedInt) override {}
+    void drawImage(const Image*, Int, Int, Int, Int, Color, DrawImageMode) override {}
+    void drawScaledVideoBuffer(VideoBuffer*, VideoStreamInterface*) override {}
+    void drawVideoBuffer(VideoBuffer*, Int, Int, Int, Int) override {}
+    void setShroudLevel(Int, Int, CellShroudStatus) override {}
+    void clearShroud() override {}
+    void setBorderShroudLevel(UnsignedByte) override {}
+#if defined(RTS_DEBUG)
+    void dumpModelAssets(const char*) override {}
+#endif
+    void preloadModelAssets(AsciiString) override {}
+    void preloadTextureAssets(AsciiString) override {}
+    void takeScreenShot(ScreenshotFormat, Int) override {}
+    void toggleMovieCapture() override {}
+    void toggleLetterBox() override {}
+    void enableLetterBox(Bool) override {}
+    Real getAverageFPS() override { return 0.0f; }
+    Real getCurrentFPS() override { return 0.0f; }
+    Int getLastFrameDrawCalls() override { return 0; }
+};
+
 class AndroidGameClient : public GameClient
 {
 public:
@@ -22,7 +86,7 @@ public:
     void setTeamColor(Int, Int, Int) override {}
     void setTextureLOD(Int) override {}
     void notifyTerrainObjectMoved(Object*) override {}
-    Display* createGameDisplay() override { return nullptr; }
+    Display* createGameDisplay() override { return NEW VulkanDisplay; }
     InGameUI* createInGameUI() override { return nullptr; }
     GameWindowManager* createWindowManager() override { return nullptr; }
     FontLibrary* createFontLibrary() override { return nullptr; }
