@@ -17,6 +17,7 @@
 #include "GameClient/Image.h"
 #include "AndroidInput.h"
 #include "stb_image.h"
+#include "font8x8_basic.h"
 
 #include <map>
 #include <string>
@@ -224,6 +225,34 @@ public:
     }
 };
 
+static void AndroidDrawText(const WideChar* text, Int x, Int y, Color color, Int scale) {
+    if (text == nullptr || TheDisplay == nullptr) {
+        return;
+    }
+    if (color == 0) {
+        color = 0xFFFFFFFF;
+    }
+    Int cursorX = x;
+    for (const WideChar* cursor = text; *cursor != 0; ++cursor) {
+        unsigned int character = *cursor;
+        if (character >= 128) {
+            character = '?';
+        }
+        if (character >= 32) {
+            for (Int row = 0; row < 8; ++row) {
+                const unsigned char bits = static_cast<unsigned char>(font8x8_basic[character][row]);
+                for (Int column = 0; column < 8; ++column) {
+                    if ((bits & (1u << column)) != 0) {
+                        TheDisplay->drawFillRect(cursorX + column * scale, y + row * scale,
+                                                 scale, scale, color);
+                    }
+                }
+            }
+        }
+        cursorX += 8 * scale;
+    }
+}
+
 static void AndroidDefaultWindowDraw(GameWindow* window, WinInstanceData*) {
     if (window == nullptr || TheDisplay == nullptr) {
         return;
@@ -239,6 +268,8 @@ static void AndroidDefaultWindowDraw(GameWindow* window, WinInstanceData*) {
     }
     TheDisplay->drawFillRect(x, y, width, height, 0xC0202020);
     TheDisplay->drawOpenRect(x, y, width, height, 1.0f, 0xFFFFFFFF);
+    const UnicodeString text = window->winGetText();
+    AndroidDrawText(text.str(), x + 4, y + 4, window->winGetEnabledTextColor(), 1);
 }
 
 class AndroidGameWindowManager : public GameWindowManagerDummy
