@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
 ////////////////////////////////////////////////////////////////////////////////
 //																																						//
@@ -26,14 +27,22 @@
 // Ping thread
 // Author: Matthew D. Campbell, August 2002
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#if defined(_WIN32)
 #include <winsock.h>	// This one has to be here. Prevents collisions with windsock2.h
+#else
+#include <arpa/inet.h>		// inet_addr, inet_ntoa
+#include <netdb.h>				// gethostbyname
+#include <netinet/in.h>
+typedef struct hostent HOSTENT;		// winsock's name for it
+#endif
 
 #include "GameNetwork/GameSpy/PingThread.h"
-#include "WWLib/mutex.h"
-#include "WWLib/thread.h"
+#include "mutex.h"
+#include "thread.h"
 
+#include "Common/StackDump.h"
 #include "Common/SubsystemInterface.h"
 
 //-------------------------------------------------------------------------
@@ -47,23 +56,23 @@ class PingThreadClass;
 class Pinger : public PingerInterface
 {
 public:
-	virtual ~Pinger() override;
+	virtual ~Pinger();
 	Pinger();
-	virtual void startThreads() override;
-	virtual void endThreads() override;
-	virtual Bool areThreadsRunning() override;
+	virtual void startThreads( void );
+	virtual void endThreads( void );
+	virtual Bool areThreadsRunning( void );
 
-	virtual void addRequest( const PingRequest& req ) override;
-	virtual Bool getRequest( PingRequest& resp ) override;
+	virtual void addRequest( const PingRequest& req );
+	virtual Bool getRequest( PingRequest& resp );
 
-	virtual void addResponse( const PingResponse& resp ) override;
-	virtual Bool getResponse( PingResponse& resp ) override;
+	virtual void addResponse( const PingResponse& resp );
+	virtual Bool getResponse( PingResponse& resp );
 
-	virtual Bool arePingsInProgress() override;
-	virtual Int getPing( AsciiString hostname ) override;
+	virtual Bool arePingsInProgress( void );
+	virtual Int getPing( AsciiString hostname );
 
-	virtual void clearPingMap() override;
-	virtual AsciiString getPingString( Int timeout ) override;
+	virtual void clearPingMap( void );
+	virtual AsciiString getPingString( Int timeout );
 
 private:
 	MutexClass m_requestMutex;
@@ -79,7 +88,7 @@ private:
 	PingThreadClass *m_workerThreads[NumWorkerThreads];
 };
 
-PingerInterface* PingerInterface::createNewPingerInterface()
+PingerInterface* PingerInterface::createNewPingerInterface( void )
 {
 	return NEW Pinger;
 }
@@ -94,7 +103,7 @@ class PingThreadClass : public ThreadClass
 public:
 	PingThreadClass() : ThreadClass() {}
 
-	virtual void Thread_Function() override;
+	void Thread_Function();
 
 private:
 	Int doPing( UnsignedInt IP, Int timeout );
@@ -107,7 +116,7 @@ Pinger::Pinger() : m_requestCount(0), m_responseCount(0)
 {
 	for (Int i=0; i<NumWorkerThreads; ++i)
 	{
-		m_workerThreads[i] = nullptr;
+		m_workerThreads[i] = NULL;
 	}
 }
 
@@ -116,7 +125,7 @@ Pinger::~Pinger()
 	endThreads();
 }
 
-void Pinger::startThreads()
+void Pinger::startThreads( void )
 {
 	endThreads();
 	for (Int i=0; i<NumWorkerThreads; ++i)
@@ -126,16 +135,19 @@ void Pinger::startThreads()
 	}
 }
 
-void Pinger::endThreads()
+void Pinger::endThreads( void )
 {
 	for (Int i=0; i<NumWorkerThreads; ++i)
 	{
-		delete m_workerThreads[i];
-		m_workerThreads[i] = nullptr;
+		if (m_workerThreads[i])
+		{
+			delete m_workerThreads[i];
+			m_workerThreads[i] = NULL;
+		}
 	}
 }
 
-Bool Pinger::areThreadsRunning()
+Bool Pinger::areThreadsRunning( void )
 {
 	for (Int i=0; i<NumWorkerThreads; ++i)
 	{
@@ -197,7 +209,7 @@ Bool Pinger::getResponse( PingResponse& resp )
 	return true;
 }
 
-Bool Pinger::arePingsInProgress()
+Bool Pinger::arePingsInProgress( void )
 {
 	return (m_requestCount != m_responseCount);
 }
@@ -215,7 +227,7 @@ Int Pinger::getPing( AsciiString hostname )
 	return -1;
 }
 
-void Pinger::clearPingMap()
+void Pinger::clearPingMap( void )
 {
 	MutexClass::LockClass m(m_pingMapMutex);
 	m_pingMap.clear();
@@ -244,13 +256,16 @@ AsciiString Pinger::getPingString( Int timeout )
 void PingThreadClass::Thread_Function()
 {
 	try {
+	InstallThreadExceptionTranslator(); // Hook that allows stack trace.
 	PingRequest req;
 
+#if defined(_WIN32)
 	WSADATA wsaData;
 
 	// Fire up winsock (prob already done, but doesn't matter)
 	WORD wVersionRequested = MAKEWORD(1, 1);
 	WSAStartup( wVersionRequested, &wsaData );
+#endif
 
 	while ( running )
 	{
@@ -265,27 +280,24 @@ void PingThreadClass::Thread_Function()
 				IP = inet_addr(hostnameBuffer);
 				in_addr hostNode;
 				hostNode.s_addr = IP;
-				DEBUG_LOG(("pinging %s - IP = %s", hostnameBuffer, inet_ntoa(hostNode) ));
+				DEBUG_LOG(("pinging %s - IP = %s\n", hostnameBuffer, inet_ntoa(hostNode) ));
 			}
 			else
 			{
 				HOSTENT *hostStruct;
 				in_addr *hostNode;
 				hostStruct = gethostbyname(hostnameBuffer);
-				if (hostStruct == nullptr)
+				if (hostStruct == NULL)
 				{
-					DEBUG_LOG(("pinging %s - host lookup failed", hostnameBuffer));
-
+					DEBUG_LOG(("pinging %s - host lookup failed\n", hostnameBuffer));
+					
 					// Even though this failed to resolve IP, still need to send a
 					//   callback.
 					IP = 0xFFFFFFFF;   // flag for IP resolve failed
 				}
-				else
-				{
-					hostNode = (in_addr *) hostStruct->h_addr;
-					IP = hostNode->s_addr;
-					DEBUG_LOG(("pinging %s IP = %s", hostnameBuffer, inet_ntoa(*hostNode) ));
-				}
+				hostNode = (in_addr *) hostStruct->h_addr;
+				IP = hostNode->s_addr;
+				DEBUG_LOG(("pinging %s IP = %s\n", hostnameBuffer, inet_ntoa(*hostNode) ));
 			}
 
 			// do ping
@@ -320,7 +332,9 @@ void PingThreadClass::Thread_Function()
 		Switch_Thread();
 	}
 
+#if defined(_WIN32)
 	WSACleanup();
+#endif
 	} catch ( ... ) {
 		DEBUG_CRASH(("Exception in ping thread!"));
 	}
@@ -333,11 +347,16 @@ void PingThreadClass::Thread_Function()
 //-------------------------------------------------------------------------
 //-------------------------------------------------------------------------
 
-HANDLE WINAPI IcmpCreateFile(); /* INVALID_HANDLE_VALUE on error */
+/* The ping itself is ICMP echo through icmp.dll, a Windows service with no POSIX counterpart a normal
+	 process may use (raw ICMP sockets need privileges).  GameSpy is a dead service and this only has to
+	 compile and link (the B5 survey: "stub it, do not port it"), so off Windows doPing answers -1, no
+	 reply, which the caller already counts as a failed repetition. */
+#if defined(_WIN32)
+HANDLE WINAPI IcmpCreateFile(VOID); /* INVALID_HANDLE_VALUE on error */
 BOOL WINAPI IcmpCloseHandle(HANDLE IcmpHandle); /* FALSE on error */
 
 /* Note 2: For the most part, you can refer to RFC 791 for detials
- * on how to fill in values for the IP option information structure.
+ * on how to fill in values for the IP option information structure. 
  */
 typedef struct ip_option_information
 {
@@ -353,7 +372,7 @@ IPINFO, *PIPINFO, FAR *LPIPINFO;
 /* Note 1: The Reply Buffer will have an array of ICMP_ECHO_REPLY
  * structures, followed by options and the data in ICMP echo reply
  * datagram received. You must have room for at least one ICMP
- * echo reply structure, plus 8 bytes for an ICMP header.
+ * echo reply structure, plus 8 bytes for an ICMP header. 
  */
 typedef struct icmp_echo_reply
 {
@@ -417,7 +436,7 @@ DWORD WINAPI IcmpSendEcho(
 Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
 {
    /*
-    * Initialize default settings
+    * Initialize default settings 
     */
 
    IPINFO stIPInfo, *lpstIPInfo;
@@ -432,7 +451,7 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
    nLoopLimit = LOOPLIMIT;
    nTimeOut = timeout;
    fDontStop = FALSE;
-   lpstIPInfo = nullptr;
+   lpstIPInfo = NULL;
    nTTL = DEFAULT_TTL;
    nTOS = 0;
 
@@ -442,26 +461,26 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
    char achRepData[sizeof(ICMPECHO) + BUFSIZE];
 
 
-   HANDLE ( WINAPI *lpfnIcmpCreateFile )() = nullptr;
-   BOOL ( WINAPI *lpfnIcmpCloseHandle )( HANDLE ) = nullptr;
+   HANDLE ( WINAPI *lpfnIcmpCreateFile )( VOID ) = NULL;
+   BOOL ( WINAPI *lpfnIcmpCloseHandle )( HANDLE ) = NULL;
    DWORD (WINAPI *lpfnIcmpSendEcho)(HANDLE, DWORD, LPVOID, WORD, LPVOID,
-                                    LPVOID, DWORD, DWORD) = nullptr;
+                                    LPVOID, DWORD, DWORD) = NULL;
 
 
    /*
     *  Load the ICMP.DLL
     */
    hICMP_DLL = LoadLibrary("ICMP.DLL");
-   if (hICMP_DLL == nullptr)
+   if (hICMP_DLL == 0)
    {
-      DEBUG_LOG(("LoadLibrary() failed: Unable to locate ICMP.DLL!"));
+      DEBUG_LOG(("LoadLibrary() failed: Unable to locate ICMP.DLL!\n"));
       goto cleanup;
    }
 
    /*
     * Get pointers to ICMP.DLL functions
     */
-   lpfnIcmpCreateFile = (void * (__stdcall *)())GetProcAddress( (HINSTANCE)hICMP_DLL, "IcmpCreateFile");
+   lpfnIcmpCreateFile = (void * (__stdcall *)(void))GetProcAddress( (HINSTANCE)hICMP_DLL, "IcmpCreateFile");
    lpfnIcmpCloseHandle = (int (__stdcall *)(void *))GetProcAddress( (HINSTANCE)hICMP_DLL, "IcmpCloseHandle");
    lpfnIcmpSendEcho = (unsigned long (__stdcall *)(void *, unsigned long, void *, unsigned short,
                        void *, void *, unsigned long, unsigned long))GetProcAddress( (HINSTANCE)hICMP_DLL, "IcmpSendEcho" );
@@ -470,7 +489,7 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
          (!lpfnIcmpCloseHandle) ||
          (!lpfnIcmpSendEcho))
    {
-      DEBUG_LOG(("GetProcAddr() failed for at least one function."));
+      DEBUG_LOG(("GetProcAddr() failed for at least one function.\n"));
       goto cleanup;
    }
 
@@ -486,7 +505,7 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
    }
 
    /*
-    * Init data buffer printable ASCII
+    * Init data buffer printable ASCII 
     *  32 (space) through 126 (tilde)
     */
    for (j = 0, i = 32; j < nDataLen; j++, i++)
@@ -504,7 +523,7 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
    stIPInfo.Tos = nTOS;
    stIPInfo.Flags = 0;
    stIPInfo.OptionsSize = 0;
-   stIPInfo.OptionsData = nullptr;
+   stIPInfo.OptionsData = NULL;
 
 
 
@@ -536,13 +555,13 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
       dwStatus = *(DWORD *) & (achRepData[4]);
       if (dwStatus != IP_SUCCESS)
       {
-         DEBUG_LOG(("ICMPERR: %d", dwStatus));
+         DEBUG_LOG(("ICMPERR: %d\n", dwStatus));
       }
 
    }
    else
    {
-      DEBUG_LOG(("IcmpSendEcho() failed: %d", dwReplyCount));
+      DEBUG_LOG(("IcmpSendEcho() failed: %d\n", dwReplyCount));
       // Ok we didn't get a packet, just say everything's OK
       //  and the time was -1
       pingTime = -1;
@@ -556,7 +575,7 @@ Int PingThreadClass::doPing(UnsignedInt IP, Int timeout)
    fRet = lpfnIcmpCloseHandle(hICMP);
    if (fRet == FALSE)
    {
-      DEBUG_LOG(("Error closing ICMP handle"));
+      DEBUG_LOG(("Error closing ICMP handle\n"));
    }
 
    // Say what you will about goto's but it's handy for stuff like this
@@ -568,6 +587,12 @@ cleanup:
 
    return pingTime;
 }
+#else
+Int PingThreadClass::doPing(UnsignedInt, Int)
+{
+	return -1;
+}
+#endif
 
 
 //-------------------------------------------------------------------------

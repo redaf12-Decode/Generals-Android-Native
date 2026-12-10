@@ -44,6 +44,9 @@
 
 // TheSuperHackers @build feliwir 17/04/2025 include utility macros for cross-platform compatibility
 #include <Utility/compat.h>
+#if !defined(_WIN32)
+#include "Platform/Win32Compat.h"
+#endif
 
 // Disable warning about exception handling not being enabled. It's used as part of STL - in a part of STL we don't use.
 #pragma warning(disable : 4530)

@@ -40,12 +40,21 @@ class STLSpecialAlloc;
 // PLEASE DO NOT ABUSE WINDOWS OR IT WILL BE REMOVED ENTIRELY. :-)
 //--------------------------------------------------------------------------------- System Includes
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+// winuser.h declares AnimateWindow() only for WINVER >= 0x0500, which VC6 never
+// reached, so GameClient could name a class AnimateWindow.  A modern SDK always
+// declares it, and the function name then hides the class at every use.  Rename
+// the API on the way in - the game never calls it - instead of renaming a class
+// that GameMemory.ini looks up by name.
+#define AnimateWindow AnimateWindow_Win32Unused
 // TheSuperHackers @build JohnsterID 05/01/2026 Add ATL compatibility for MinGW-w64 builds
-#if defined(__GNUC__) && defined(_WIN32)
+#if defined(__GNUC__)
     #include <Utility/atl_compat.h>
 #endif
 #include <atlbase.h>
 #include <windows.h>
+#undef AnimateWindow
 
 #include <assert.h>
 #include <ctype.h>
@@ -84,10 +93,34 @@ class STLSpecialAlloc;
 #include <winreg.h>
 
 #ifndef DIRECTINPUT_VERSION
-#	define DIRECTINPUT_VERSION	0x800
+#       define DIRECTINPUT_VERSION      0x800
 #endif
 
 #include <dinput.h>
+#else
+// POSIX/Android: only the standard headers.  <wchar.h> and <strings.h> are
+// explicit because bionic's <string.h> does not declare the wide-string or
+// case-insensitive string helpers that MSVC's does.
+#include <assert.h>
+#include <ctype.h>
+#include <float.h>
+#include <limits.h>
+#include <math.h>
+#include <memory.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#if !defined(__ANDROID__)
+#include <sys/timeb.h>
+#endif
+#include <sys/types.h>
+#include <time.h>
+#include <wchar.h>
+#endif
 
 //------------------------------------------------------------------------------------ STL Includes
 // srj sez: no, include STLTypesdefs below, instead, thanks

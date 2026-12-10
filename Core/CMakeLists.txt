@@ -26,6 +26,20 @@ target_link_libraries(corei_always_no_pch INTERFACE
     resources
 )
 
+# The vendored D3D9-shaped headers are included as <d3d9.h> by d3dx9math.h.
+target_include_directories(corei_always INTERFACE
+    "Libraries/Include/Platform"
+    "Libraries/Include/Platform/PosixD3D9"
+    "Libraries/Source/WWVegas/WW3D2"
+    "Libraries/Source/WWVegas/WWLib"
+)
+target_include_directories(corei_always_no_pch INTERFACE
+    "Libraries/Include/Platform"
+    "Libraries/Include/Platform/PosixD3D9"
+    "Libraries/Source/WWVegas/WW3D2"
+    "Libraries/Source/WWVegas/WWLib"
+)
+
 # Set where the build results will end up
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 

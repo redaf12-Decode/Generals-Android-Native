@@ -59,7 +59,11 @@
 #	define DIRECTINPUT_VERSION	0x800
 #endif
 
+#if defined(_WIN32)
 #include <dinput.h>
+#else
+#include "GameClient/DIKeyCodes.h"      // the same numbers; the engine calls no DirectInput function
+#endif
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 

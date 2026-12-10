@@ -48,7 +48,13 @@
 #include "PreRTS.h"
 
 #include <fcntl.h>
+#if defined(_WIN32)
 #include <io.h>
+#else
+#include <unistd.h>
+#include "zhio.h"
+#include "Platform/LoadTiming.h"
+#endif
 #include <sys/stat.h>
 #include <stdlib.h>
 #include <ctype.h>

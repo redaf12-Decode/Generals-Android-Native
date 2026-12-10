@@ -15,6 +15,8 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2025-2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
+// Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
 /***********************************************************************************************
  ***              C O N F I D E N T I A L  ---  W E S T W O O D  S T U D I O S               ***
@@ -43,40 +45,53 @@
 
 
 #include "wwdebug.h"
-//#include "win.h" can use this if allowed to see wwlib
-#include <stdlib.h>
-#include <stdarg.h>
-#include <Utility/stdio_adapter.h>
-#include <assert.h>
-#include <signal.h>
-#include "WWLib/Except.h"
-
+// Off Windows there is no message box, no DBWIN32 listener and no GetLastError: system errors are
+// errno and strerror_r, and a failed assert goes to stderr and aborts. The Windows branches below
+// are unchanged.
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <errno.h>
+#include <unistd.h>
+#endif
+//#include "win.h" can use this if allowed to see wwlib
+#include <stdlib.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+#include <signal.h>
+// The real spelling on disk; a case-sensitive volume takes only this one.
+#include "Except.h"
+#if defined(_WIN32)
+#include "Common/EarlyCommandLine.h"	// -headless, which the assert box must not wait on
 #endif
 
-static PrintFunc			_CurMessageHandler = nullptr;
-static AssertPrintFunc	_CurAssertHandler = nullptr;
-static TriggerFunc		_CurTriggerHandler = nullptr;
-static ProfileFunc		_CurProfileStartHandler = nullptr;
-static ProfileFunc		_CurProfileStopHandler = nullptr;
+
+static PrintFunc			_CurMessageHandler = NULL;
+static AssertPrintFunc	_CurAssertHandler = NULL;
+static TriggerFunc		_CurTriggerHandler = NULL;
+static ProfileFunc		_CurProfileStartHandler = NULL;
+static ProfileFunc		_CurProfileStopHandler = NULL;
 
 // Convert the latest system error into a string and return a pointer to
 // a static buffer containing the error string.
 
 void Convert_System_Error_To_String(int id, char* buffer, int buf_len)
 {
-#ifndef _UNIX
+#ifndef _WIN32
+	if (buffer != NULL && buf_len > 0) {
+		strerror_r(id, buffer, buf_len);
+	}
+#elif !defined(_UNIX)
 	FormatMessage(
 		FORMAT_MESSAGE_FROM_SYSTEM,
-		nullptr,
+		NULL,
 		id,
 		0,
 		buffer,
 		buf_len,
-		nullptr);
+		NULL);
 #endif
 }
 
@@ -204,7 +219,7 @@ ProfileFunc	WWDebug_Install_Profile_Stop_Handler(ProfileFunc func)
 
 void WWDebug_Printf(const char * format,...)
 {
-	if (_CurMessageHandler != nullptr) {
+	if (_CurMessageHandler != NULL) {
 
 		va_list	va;
 		char buffer[4096];
@@ -234,7 +249,7 @@ void WWDebug_Printf(const char * format,...)
 
 void WWDebug_Printf_Warning(const char * format,...)
 {
-	if (_CurMessageHandler != nullptr) {
+	if (_CurMessageHandler != NULL) {
 
 		va_list	va;
 		char buffer[4096];
@@ -264,7 +279,7 @@ void WWDebug_Printf_Warning(const char * format,...)
 
 void WWDebug_Printf_Error(const char * format,...)
 {
-	if (_CurMessageHandler != nullptr) {
+	if (_CurMessageHandler != NULL) {
 
 		va_list	va;
 		char buffer[4096];
@@ -294,7 +309,7 @@ void WWDebug_Printf_Error(const char * format,...)
 #ifdef WWDEBUG
 void WWDebug_Assert_Fail(const char * expr,const char * file, int line)
 {
-	if (_CurAssertHandler != nullptr) {
+	if (_CurAssertHandler != NULL) {
 
 		char buffer[4096];
 		sprintf(buffer,"%s (%d) Assert: %s\n",file,line,expr);
@@ -302,6 +317,15 @@ void WWDebug_Assert_Fail(const char * expr,const char * file, int line)
 
 	} else {
 
+#ifndef _WIN32
+		// No dialog to answer, so no Retry or Ignore: say what failed and take the Abort path.
+		// There is no exception handler here to be trying to exit, which is what the Windows
+		// branch checks first.
+		fprintf(stderr, "WWDebug_Assert_Fail: %s (%d) Assert: %s\n", file, line, expr);
+		fflush(stderr);
+		raise(SIGABRT);
+		_exit(3);
+#else
 		/*
 		// If the exception handler is try to quit the game then don't show an assert.
 		*/
@@ -309,10 +333,18 @@ void WWDebug_Assert_Fail(const char * expr,const char * file, int line)
 			ExitProcess(0);
 		}
 
+		// In an unattended run (-headless or ZH_UNATTENDED) there is nobody to answer: say it on stderr and
+		// take Ignore, which is what MessageBoxWrapper answers an unattended run's abort/retry/ignore box with.
+		if (isUnattendedProcess()) {
+			fprintf(stderr, "WWDebug_Assert_Fail (ignored, unattended run): %s (%d) Assert: %s\n", file, line, expr);
+			fflush(stderr);
+			return;
+		}
+
       char assertbuf[4096];
 		sprintf(assertbuf, "Assert failed\n\n. File %s Line %d", file, line);
 
-      int code = MessageBoxA(nullptr, assertbuf, "WWDebug_Assert_Fail", MB_ABORTRETRYIGNORE|MB_ICONHAND|MB_SETFOREGROUND|MB_TASKMODAL);
+      int code = MessageBoxA(NULL, assertbuf, "WWDebug_Assert_Fail", MB_ABORTRETRYIGNORE|MB_ICONHAND|MB_SETFOREGROUND|MB_TASKMODAL);
 
       if (code == IDABORT) {
       	raise(SIGABRT);
@@ -320,9 +352,10 @@ void WWDebug_Assert_Fail(const char * expr,const char * file, int line)
       }
 
 		if (code == IDRETRY) {
-			WWDEBUG_BREAK
+			__debugbreak();
       	return;
 		}
+#endif
    }
 }
 #endif
@@ -374,7 +407,7 @@ void __cdecl _assert(void *expr, void *filename, unsigned lineno)
 #ifdef WWDEBUG
 void WWDebug_Assert_Fail_Print(const char * expr,const char * file, int line,const char * string)
 {
-	if (_CurAssertHandler != nullptr) {
+	if (_CurAssertHandler != NULL) {
 
 		char buffer[4096];
 		sprintf(buffer,"%s (%d) Assert: %s %s\n",file,line,expr, string);
@@ -403,7 +436,7 @@ void WWDebug_Assert_Fail_Print(const char * expr,const char * file, int line,con
  *=============================================================================================*/
 bool WWDebug_Check_Trigger(int trigger_num)
 {
-	if (_CurTriggerHandler != nullptr) {
+	if (_CurTriggerHandler != NULL) {
 		return _CurTriggerHandler(trigger_num);
 	} else {
 		return false;
@@ -425,7 +458,7 @@ bool WWDebug_Check_Trigger(int trigger_num)
  *=============================================================================================*/
 void WWDebug_Profile_Start( const char * title)
 {
-	if (_CurProfileStartHandler != nullptr) {
+	if (_CurProfileStartHandler != NULL) {
 		_CurProfileStartHandler( title );
 	}
 }
@@ -445,16 +478,17 @@ void WWDebug_Profile_Start( const char * title)
  *=============================================================================================*/
 void WWDebug_Profile_Stop( const char * title)
 {
-	if (_CurProfileStopHandler != nullptr) {
+	if (_CurProfileStopHandler != NULL) {
 		_CurProfileStopHandler( title );
 	}
 }
 
 
 
-#ifdef WWDEBUG
+// DBWIN32 is a Windows debug-output channel to an external listener; nothing else has one.
+#if defined(WWDEBUG) && defined(_WIN32)
 /***********************************************************************************************
- * WWDebug_DBWin32_Message_Handler --                                                          *
+ * WWDebug_DBWin32_Message_Handler --                                                        *
  *                                                                                             *
  * INPUT:                                                                                      *
  *                                                                                             *
@@ -477,7 +511,7 @@ void WWDebug_DBWin32_Message_Handler( const char * str )
     heventDBWIN = OpenEvent(EVENT_MODIFY_STATE, FALSE, "DBWIN_BUFFER_READY");
     if ( !heventDBWIN )
     {
-        //MessageBox(nullptr, "DBWIN_BUFFER_READY nonexistent", nullptr, MB_OK);
+        //MessageBox(NULL, "DBWIN_BUFFER_READY nonexistent", NULL, MB_OK);
         return;
     }
 
@@ -485,15 +519,15 @@ void WWDebug_DBWin32_Message_Handler( const char * str )
     heventData = OpenEvent(EVENT_MODIFY_STATE, FALSE, "DBWIN_DATA_READY");
     if ( !heventData )
     {
-        // MessageBox(nullptr, "DBWIN_DATA_READY nonexistent", nullptr, MB_OK);
+        // MessageBox(NULL, "DBWIN_DATA_READY nonexistent", NULL, MB_OK);
         CloseHandle(heventDBWIN);
         return;
     }
 
-    hSharedFile = CreateFileMapping((HANDLE)-1, nullptr, PAGE_READWRITE, 0, 4096, "DBWIN_BUFFER");
+    hSharedFile = CreateFileMapping((HANDLE)-1, NULL, PAGE_READWRITE, 0, 4096, "DBWIN_BUFFER");
     if (!hSharedFile)
     {
-        //MessageBox(nullptr, "DebugTrace: Unable to create file mapping object DBWIN_BUFFER", "Error", MB_OK);
+        //MessageBox(NULL, "DebugTrace: Unable to create file mapping object DBWIN_BUFFER", "Error", MB_OK);
         CloseHandle(heventDBWIN);
         CloseHandle(heventData);
         return;
@@ -502,7 +536,7 @@ void WWDebug_DBWin32_Message_Handler( const char * str )
     lpszSharedMem = (LPSTR)MapViewOfFile(hSharedFile, FILE_MAP_WRITE, 0, 0, 512);
     if (!lpszSharedMem)
     {
-        //MessageBox(nullptr, "DebugTrace: Unable to map shared memory", "Error", MB_OK);
+        //MessageBox(NULL, "DebugTrace: Unable to map shared memory", "Error", MB_OK);
         CloseHandle(heventDBWIN);
         CloseHandle(heventData);
         return;
@@ -522,5 +556,7 @@ void WWDebug_DBWin32_Message_Handler( const char * str )
     CloseHandle(hSharedFile);
     CloseHandle(heventData);
     CloseHandle(heventDBWIN);
+
+    return;
 }
-#endif // WWDEBUG
+#endif // WWDEBUG && _WIN32

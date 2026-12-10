@@ -55,6 +55,8 @@ public final class MainActivity extends AppCompatActivity implements SurfaceHold
 
         findViewById(R.id.vulkan_reprobe).setOnClickListener(
                 view -> runProbe(surfaceView.getHolder().getSurface()));
+        findViewById(R.id.start_vulkan).setOnClickListener(
+                view -> startActivity(new android.content.Intent(this, GameActivity.class)));
         findViewById(R.id.back_to_launcher).setOnClickListener(view -> finish());
     }
 

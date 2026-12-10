@@ -46,6 +46,7 @@
 #pragma once
 
 #include <stdarg.h>
+#include <wchar.h>
 #include "Lib/BaseType.h"
 #include "Common/Debug.h"
 #include "Common/Errors.h"
@@ -300,11 +301,11 @@ public:
 	*/
 	int compare(const WideChar* s) const;
 	/**
-		Conceptually identical to _wcsicmp().
+		Conceptually identical to wcscasecmp().
 	*/
 	int compareNoCase(const UnicodeString& stringSrc) const;
 	/**
-		Conceptually identical to _wcsicmp().
+		Conceptually identical to wcscasecmp().
 	*/
 	int compareNoCase(const WideChar* s) const;
 
@@ -499,14 +500,14 @@ inline int UnicodeString::compare(const WideChar* s) const
 inline int UnicodeString::compareNoCase(const UnicodeString& stringSrc) const
 {
 	validate();
-	return _wcsicmp(this->str(), stringSrc.str());
+	return wcscasecmp(this->str(), stringSrc.str());
 }
 
 // -----------------------------------------------------
 inline int UnicodeString::compareNoCase(const WideChar* s) const
 {
 	validate();
-	return _wcsicmp(this->str(), s);
+	return wcscasecmp(this->str(), s);
 }
 
 // -----------------------------------------------------

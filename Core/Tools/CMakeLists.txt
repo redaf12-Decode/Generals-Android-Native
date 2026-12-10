@@ -1,13 +1,13 @@
 # Build tools
 
 # Build useful tool binaries.
-if(RTS_BUILD_CORE_TOOLS)
+if(RTS_BUILD_CORE_TOOLS AND NOT ANDROID)
     add_subdirectory(DebugWindow)
     add_subdirectory(ParticleEditor)
 endif()
 
 # Build less useful tool/test binaries.
-if(RTS_BUILD_CORE_EXTRAS)
+if(RTS_BUILD_CORE_EXTRAS AND NOT ANDROID)
     add_subdirectory(assetcull)
     add_subdirectory(Babylon)
     add_subdirectory(buildVersionUpdate)
@@ -23,14 +23,14 @@ if(RTS_BUILD_CORE_EXTRAS)
 endif()
 
 # Add library interfaces here
-if(RTS_BUILD_GENERALS_TOOLS OR RTS_BUILD_ZEROHOUR_TOOLS)
+if((RTS_BUILD_GENERALS_TOOLS OR RTS_BUILD_ZEROHOUR_TOOLS) AND NOT ANDROID)
     add_subdirectory(ImagePacker)
     add_subdirectory(MapCacheBuilder)
     add_subdirectory(W3DView)
 endif()
 
 # Add library interfaces here
-if(RTS_BUILD_GENERALS_EXTRAS OR RTS_BUILD_ZEROHOUR_EXTRAS)
+if((RTS_BUILD_GENERALS_EXTRAS OR RTS_BUILD_ZEROHOUR_EXTRAS) AND NOT ANDROID)
     add_subdirectory(Autorun)
     add_subdirectory(Launcher)
     add_subdirectory(PATCHGET)

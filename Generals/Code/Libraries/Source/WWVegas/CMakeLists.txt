@@ -13,7 +13,11 @@ target_include_directories(g_wwcommon INTERFACE
 )
 
 add_subdirectory(WWAudio)
-add_subdirectory(WW3D2)
+if(ANDROID)
+    add_library(g_ww3d2 STATIC W3DStub.cpp)
+else()
+    add_subdirectory(WW3D2)
+endif()
 add_subdirectory(WWDownload)
 
 # Helpful interface to bundle the ww modules together.

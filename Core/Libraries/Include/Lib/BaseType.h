@@ -32,6 +32,9 @@
 
 // TheSuperHackers @build feliwir 07/04/2025 Adds utility macros for cross-platform compatibility
 #include <Utility/compat.h>
+#if !defined(_WIN32)
+#include "Platform/Win32Compat.h"
+#endif
 
 #include "BaseFunctions.h"
 #include "RealRange.h"

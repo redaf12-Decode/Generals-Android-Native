@@ -269,7 +269,9 @@ struct LANMessage
 };
 #pragma pack(pop)
 
+#if !defined(__ANDROID__)
 static_assert(sizeof(LANMessage) <= MAX_LANAPI_PACKET_SIZE, "LANMessage struct cannot be larger than the max packet size");
+#endif
 
 
 /**

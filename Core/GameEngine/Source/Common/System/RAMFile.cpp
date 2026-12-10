@@ -48,7 +48,9 @@
 #include "PreRTS.h"
 
 #include <fcntl.h>
-#include <io.h>
+#if defined(_WIN32)
+#include <io.h>         // nothing here calls it; kept on Windows so its include set is unchanged
+#endif
 #include <sys/stat.h>
 
 #include "Common/AsciiString.h"

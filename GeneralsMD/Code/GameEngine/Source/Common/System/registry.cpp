@@ -31,6 +31,12 @@
 #include "Common/Registry.h"
 
 
+#if !defined(_WIN32)
+Bool getStringFromRegistry(HKEY, AsciiString, AsciiString, AsciiString&) { return FALSE; }
+Bool getUnsignedIntFromRegistry(HKEY, AsciiString, AsciiString, UnsignedInt&) { return FALSE; }
+Bool setStringInRegistry(HKEY, AsciiString, AsciiString, AsciiString) { return FALSE; }
+Bool setUnsignedIntInRegistry(HKEY, AsciiString, AsciiString, UnsignedInt) { return FALSE; }
+#else
 Bool  getStringFromRegistry(HKEY root, AsciiString path, AsciiString key, AsciiString& val)
 {
 	HKEY handle;
@@ -200,3 +206,4 @@ UnsignedInt GetRegistryMapPackVersion()
 	GetUnsignedIntFromRegistry("", "MapPackVersion", val);
 	return val;
 }
+#endif

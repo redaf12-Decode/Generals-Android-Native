@@ -15,11 +15,23 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
+#ifndef THREAD_H
+#define THREAD_H
+
+#if defined(_MSC_VER)
 #pragma once
+#endif
+#ifdef _UNIX
+#include "osdep.h"
+#endif
 
 #include "always.h"
 #include "Vector.h"
+
+#include <atomic>
+#include <thread>
 
 struct _EXCEPTION_POINTERS;
 
@@ -43,7 +55,7 @@ class ThreadClass
 public:
 	typedef int (*ExceptionHandlerType)(int exception_code, struct _EXCEPTION_POINTERS *e_info);
 
-	ThreadClass(const char *name = nullptr, ExceptionHandlerType exception_handler = nullptr);
+	ThreadClass(const char *name = NULL, ExceptionHandlerType exception_handler = NULL);
 	virtual ~ThreadClass();
 
 	// Execute Thread_Function(). Note that only one instance can be executed at a time.
@@ -68,17 +80,32 @@ public:
 	bool Is_Running();
 
 	// Gets the name of the thread.
-	const char *Get_Name() {return(ThreadName);};
+	const char *Get_Name(void) {return(ThreadName);};
 
 	// Get info about a registered thread by it's index.
-	static int Get_Thread_By_Index(int index, char *name_ptr = nullptr);
+	static int Get_Thread_By_Index(int index, char *name_ptr = NULL);
 
 protected:
 
 	// User defined thread function. The thread function should check for "running" flag every now and then
 	// and exit the thread if running is false.
 	virtual void Thread_Function() = 0;
-	volatile bool running;
+
+	/* Was `volatile bool` (B14).  ThreadSanitizer found the race on the very first armed run of
+	   the real source: Stop() writes this on one thread while Thread_Function reads it on
+	   another, and volatile is not an atomic - it orders nothing and promises no atomicity.
+
+	   It worked on Windows by an accident of the compiler.  MSVC's default /volatile:ms gives
+	   every volatile access acquire/release semantics, so this one read and this one write were
+	   correctly ordered there and nowhere else.  Under clang on arm64 they are not, and the
+	   failure is the one that matters: a worker that never sees `running` go false and spins
+	   until Stop() times out, every shutdown.
+
+	   std::atomic<bool> is a drop-in for all ten call sites outside the tests - eight
+	   `while (running)` reads in derived Thread_Functions (TextureLoader, W3DMouse and the six
+	   GameSpy threads) and the two writes in thread.cpp - because the conversion and the
+	   assignment both do what the plain bool did. */
+	std::atomic<bool> running;
 
 	// Name of thread.
 	char ThreadName[64];
@@ -90,7 +117,16 @@ protected:
 	ExceptionHandlerType ExceptionHandler;
 
 private:
-	static void __cdecl Internal_Thread_Function(void*);
-	volatile uintptr_t handle; // holds the _beginthread handle, which is pointer sized
+	/* Was `static void __cdecl Internal_Thread_Function(void*)` and a `volatile unsigned long
+	   handle`.  The handle was _beginthread's return value, and it did double duty: the thread
+	   function zeroed it on the way out so that Is_Running() could read it as a flag.  B14 splits
+	   those back apart - std::thread holds the thread, an atomic holds the flag - and the entry
+	   point becomes an ordinary member, because std::thread can call one and _beginthread could
+	   not.  All three are private; no consumer of this class sees any of it. */
+	void Internal_Thread_Function();
+	std::thread Thread;
+	std::atomic<bool> ThreadIsRunning;
 	int thread_priority;
 };
+
+#endif

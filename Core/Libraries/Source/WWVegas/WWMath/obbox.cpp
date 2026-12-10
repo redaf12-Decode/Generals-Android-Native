@@ -503,7 +503,7 @@ bool Oriented_Boxes_Collide
 	Vector3 A1(box0.Basis[0][1],box0.Basis[1][1],box0.Basis[2][1]);
 	Vector3 A2(box0.Basis[0][2],box0.Basis[1][2],box0.Basis[2][2]);
 
-	Vector3 B0(box1.Basis[0][0],box1.Basis[1][0],box1.Basis[2][0]);
+	Vector3 b0(box1.Basis[0][0],box1.Basis[1][0],box1.Basis[2][0]);
 	Vector3 B1(box1.Basis[0][1],box1.Basis[1][1],box1.Basis[2][1]);
 	Vector3 B2(box1.Basis[0][2],box1.Basis[1][2],box1.Basis[2][2]);
 
@@ -545,10 +545,10 @@ bool Oriented_Boxes_Collide
 	}
 
 	/////////////////////////////////////////////////////////////////////////
-	// L = B0
+	// L = b0
 	// Separating Axis is Box1's X axis
 	/////////////////////////////////////////////////////////////////////////
-	SepAxis = B0;
+	SepAxis = b0;
 
 	if (!Oriented_Boxes_Collide_On_Axis(box0,v0,box1,v1,SepAxis,dt)) {
 		intersect = false;
@@ -585,7 +585,7 @@ bool Oriented_Boxes_Collide
 	/////////////////////////////////////////////////////////////////////////
 	// L = A0xB0
 	/////////////////////////////////////////////////////////////////////////
-	Vector3::Cross_Product(A0,B0,&SepAxis);
+	Vector3::Cross_Product(A0,b0,&SepAxis);
 
 	if (!Oriented_Boxes_Collide_On_Axis(box0,v0,box1,v1,SepAxis,dt)) {
 		intersect = false;
@@ -615,7 +615,7 @@ bool Oriented_Boxes_Collide
 	/////////////////////////////////////////////////////////////////////////
 	// L = A1xB0
 	/////////////////////////////////////////////////////////////////////////
-	Vector3::Cross_Product(A1,B0,&SepAxis);
+	Vector3::Cross_Product(A1,b0,&SepAxis);
 
 	if (!Oriented_Boxes_Collide_On_Axis(box0,v0,box1,v1,SepAxis,dt)) {
 		intersect = false;
@@ -645,7 +645,7 @@ bool Oriented_Boxes_Collide
 	/////////////////////////////////////////////////////////////////////////
 	// L = A2xB0
 	/////////////////////////////////////////////////////////////////////////
-	Vector3::Cross_Product(A2,B0,&SepAxis);
+	Vector3::Cross_Product(A2,b0,&SepAxis);
 
 	if (!Oriented_Boxes_Collide_On_Axis(box0,v0,box1,v1,SepAxis,dt)) {
 		intersect = false;

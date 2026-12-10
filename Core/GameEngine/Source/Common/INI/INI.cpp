@@ -1615,23 +1615,34 @@ Type scanType(std::string_view token)
 {
 	DEBUG_ASSERTCRASH(!token.empty(), ("token is not expected to be empty"));
 
-	// Unlike sscanf, std::from_chars cannot parse "+".
-	// Consume the plus symbol to accommodate custom ini files that have numbers prefixed with a plus.
 	if (token[0] == '+')
-	{
 		token.remove_prefix(1);
-	}
 
-	// Unlike sscanf, std::from_chars cannot parse "-" as unsigned integer.
+#if defined(__ANDROID__)
+	if constexpr (std::is_integral_v<Type>)
+	{
+		Int64 result{};
+		const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), result);
+		if (ec != std::errc{})
+			throw INI_INVALID_DATA;
+		return static_cast<Type>(result);
+	}
+	else
+	{
+		std::string text(token);
+		char* end = nullptr;
+		const double parsed = strtod(text.c_str(), &end);
+		if (end != text.c_str() + text.size())
+			throw INI_INVALID_DATA;
+		return static_cast<Type>(parsed);
+	}
+#else
 	std::conditional_t<std::is_integral_v<Type>, Int64, Type> result{};
 	const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), result);
-
 	if (ec != std::errc{})
-	{
 		throw INI_INVALID_DATA;
-	}
-
 	return static_cast<Type>(result);
+#endif
 }
 
 #endif

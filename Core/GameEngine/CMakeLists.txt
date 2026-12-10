@@ -718,7 +718,6 @@ set(GAMEENGINE_SRC
     Source/GameClient/DrawGroupInfo.cpp
 #    Source/GameClient/Eva.cpp
     Source/GameClient/FXList.cpp
-    Source/GameClient/Shockwave.cpp
 #    Source/GameClient/GameClient.cpp
     Source/GameClient/GameClientDispatch.cpp
     Source/GameClient/GameText.cpp
@@ -811,7 +810,6 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/ReplayControls.cpp
     Source/GameClient/GUI/GUICallbacks/SaveLoadFeedback.cpp
     Source/GameClient/GUI/HeaderTemplate.cpp
-    Source/GameClient/GUI/IMEManager.cpp
     Source/GameClient/GUI/LoadScreen.cpp
     Source/GameClient/GUI/ProcessAnimateWindow.cpp
     Source/GameClient/GUI/Shell/Shell.cpp
@@ -1160,7 +1158,6 @@ set(GAMEENGINE_SRC
     Source/GameNetwork/Transport.cpp
     Source/GameNetwork/udp.cpp
     Source/GameNetwork/User.cpp
-    Source/GameNetwork/WOLBrowser/WebBrowser.cpp
     Source/Precompiled/PreRTS.cpp
 )
 
@@ -1182,6 +1179,14 @@ else()
     )
 endif()
 
+
+if(NOT ANDROID)
+    list(APPEND GAMEENGINE_SRC
+        Source/GameClient/Shockwave.cpp
+        Source/GameClient/GUI/IMEManager.cpp
+        Source/GameNetwork/WOLBrowser/WebBrowser.cpp
+    )
+endif()
 
 add_library(corei_gameengine_private INTERFACE)
 add_library(corei_gameengine_public INTERFACE)

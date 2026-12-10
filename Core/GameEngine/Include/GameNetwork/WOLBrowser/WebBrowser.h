@@ -15,6 +15,8 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2025-2026 by Olcay Seygan for Zero Hour Reforged; see the git history.
+// Modified 2026 by İlyas Akın for the macOS/Linux port; see NOTICE.md and the git history.
 
 ////////////////////////////////////////////////////////////////////////////////
 //																																						//
@@ -42,12 +44,19 @@
 
 #pragma once
 
+#ifndef __WEBBROWSER_H__
+#define __WEBBROWSER_H__
+
 #include "Common/SubsystemInterface.h"
+#if defined(_WIN32)
 #include <atlbase.h>
 #include <windows.h>
+#endif
 #include <Common/GameMemory.h>
+#if defined(_WIN32)
 #include "EABrowserDispatch/BrowserDispatch.h"
 #include "FEBDispatch.h"
+#endif
 
 class GameWindow;
 
@@ -60,7 +69,7 @@ public:
 	WebBrowserURL();
 	// virtual destructor prototype defined by memory pool object
 
-	const FieldParse *getFieldParse() const { return m_URLFieldParseTable; }
+	const FieldParse *getFieldParse( void ) const { return m_URLFieldParseTable; }
 
 	AsciiString m_tag;
 	AsciiString m_url;
@@ -73,17 +82,18 @@ public:
 
 
 
+#if defined(_WIN32)
 class WebBrowser :
 		public FEBDispatch<WebBrowser, IBrowserDispatch, &IID_IBrowserDispatch>,
 		public SubsystemInterface
 	{
 	public:
-		virtual void init() override;
-		virtual void reset() override;
-		virtual void update() override;
+		void init( void );
+		void reset( void );
+		void update( void );
 
 		// Create an instance of the embedded browser for Dune Emperor.
-		virtual Bool createBrowserWindow(const char *tag, GameWindow *win) = 0;
+		virtual Bool createBrowserWindow(char *tag, GameWindow *win) = 0;
 		virtual void closeBrowserWindow(GameWindow *win) = 0;
 
 		WebBrowserURL *makeNewURL(AsciiString tag);
@@ -92,7 +102,7 @@ class WebBrowser :
 	protected:
 		// Protected to prevent direct construction via new, use CreateInstance() instead.
 		WebBrowser();
-		virtual ~WebBrowser() override;
+		virtual ~WebBrowser();
 
 		// Protected to prevent copy and assignment
 		WebBrowser(const WebBrowser&);
@@ -109,9 +119,12 @@ class WebBrowser :
 	// IUnknown methods
 	//---------------------------------------------------------------------------
 	protected:
-		HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject) IUNKNOWN_NOEXCEPT override;
-		ULONG STDMETHODCALLTYPE AddRef() IUNKNOWN_NOEXCEPT override;
-		ULONG STDMETHODCALLTYPE Release() IUNKNOWN_NOEXCEPT override;
+		// noexcept is part of the function type from C++17 on, and the modern SDK
+		// declares IUnknown's three methods noexcept - without it these no longer
+		// override, they just clash.
+		HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject) noexcept;
+		ULONG STDMETHODCALLTYPE AddRef(void) noexcept;
+		ULONG STDMETHODCALLTYPE Release(void) noexcept;
 
 	//---------------------------------------------------------------------------
 	// IBrowserDispatch methods
@@ -121,3 +134,27 @@ class WebBrowser :
 	};
 
 extern CComObject<WebBrowser> *TheWebBrowser;
+#else
+/* Off Windows there is no embedded browser: the one above is an ATL/COM object around Internet
+	 Explorer, for the WOL ladder, message board and terms-of-service pages of a dead service.  It is
+	 never created on Windows either - Win32GameEngine::createWebBrowser has no caller - so every
+	 caller already tests TheWebBrowser for NULL and does nothing.  This is the same interface without
+	 COM, and TheWebBrowser is NULL (WebBrowserPosix.cpp), so those callers compile and do the same
+	 nothing. */
+class WebBrowser
+{
+public:
+	virtual Bool createBrowserWindow(char *tag, GameWindow *win) = 0;
+	virtual void closeBrowserWindow(GameWindow *win) = 0;
+
+	WebBrowserURL *makeNewURL(AsciiString tag);
+	WebBrowserURL *findURL(AsciiString tag);
+
+protected:
+	WebBrowser();
+	virtual ~WebBrowser();
+};
+
+extern WebBrowser *TheWebBrowser;
+#endif
+#endif // __WEBBROWSER_H__

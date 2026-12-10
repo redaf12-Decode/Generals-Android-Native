@@ -31,12 +31,17 @@ add_subdirectory(Libraries)
 # Base GameEngine library
 add_subdirectory(GameEngine)
 
-# Platform specific GameEngine code
-add_subdirectory(GameEngineDevice)
+# Platform specific GameEngine code.  Android's device is the Vulkan renderer;
+# the Win32/D3D8 W3DDevice is not part of the Android build yet.
+if(NOT ANDROID)
+    add_subdirectory(GameEngineDevice)
+endif()
 
-# Contains the main game exe target.
-add_subdirectory(Main)
+# Contains the main game exe target.  Android supplies its own entry point.
+if(NOT ANDROID)
+    add_subdirectory(Main)
+endif()
 
-if (RTS_BUILD_ZEROHOUR_TOOLS OR RTS_BUILD_ZEROHOUR_EXTRAS)
+if ((RTS_BUILD_ZEROHOUR_TOOLS OR RTS_BUILD_ZEROHOUR_EXTRAS) AND NOT ANDROID)
     add_subdirectory(Tools)
 endif()

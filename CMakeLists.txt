@@ -37,6 +37,11 @@ include(cmake/config-vcpkg.cmake)
 # Top level project, doesn't really affect anything.
 project(genzh LANGUAGES C CXX)
 
+
+if(ANDROID)
+    add_compile_options(-Wno-pointer-to-int-cast -Wno-int-to-pointer-cast)
+endif()
+
 # This file handles extra settings wanted/needed for different compilers.
 include(cmake/compilers.cmake)
 
