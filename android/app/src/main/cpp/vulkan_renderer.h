@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -25,6 +26,10 @@ public:
 
     int GetWidth() const { return static_cast<int>(swapchainExtent_.width); }
     int GetHeight() const { return static_cast<int>(swapchainExtent_.height); }
+
+    void AddFillRect(float x, float y, float width, float height, uint32_t argb);
+    void AddLine(float x0, float y0, float x1, float y1, float thickness, uint32_t argb);
+    void AddOpenRect(float x, float y, float width, float height, float thickness, uint32_t argb);
 
 private:
     bool CreateInstance();
@@ -72,6 +77,20 @@ private:
     VkFence inFlight_ = VK_NULL_HANDLE;
 
     std::thread renderThread_;
+    struct ClearRect {
+        float x;
+        float y;
+        float width;
+        float height;
+        float r;
+        float g;
+        float b;
+        float a;
+    };
+
+    std::vector<ClearRect> clearRects_;
+    std::mutex clearRectsMutex_;
+
     std::atomic<bool> running_{false};
     std::atomic<bool> framebufferResized_{false};
 };

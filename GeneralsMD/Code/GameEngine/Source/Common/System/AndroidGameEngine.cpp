@@ -14,6 +14,9 @@
 extern "C" bool AndroidVulkanDisplayIsReady();
 extern "C" void AndroidVulkanDisplayGetSize(int* width, int* height);
 extern "C" void AndroidVulkanDisplayFrame();
+extern "C" void AndroidVulkanDrawFillRect(int x, int y, int width, int height, unsigned int argb);
+extern "C" void AndroidVulkanDrawLine(int x0, int y0, int x1, int y1, float thickness, unsigned int argb);
+extern "C" void AndroidVulkanDrawOpenRect(int x, int y, int width, int height, float thickness, unsigned int argb);
 
 class VulkanDisplay : public Display
 {
@@ -48,12 +51,31 @@ public:
     void enableClipping(Bool) override {}
     void setTimeOfDay(TimeOfDay) override {}
     void createLightPulse(const Coord3D*, const RGBColor*, Real, Real, UnsignedInt, UnsignedInt) override {}
-    void drawLine(Int, Int, Int, Int, Real, UnsignedInt) override {}
-    void drawLine(Int, Int, Int, Int, Real, UnsignedInt, UnsignedInt) override {}
-    void drawOpenRect(Int, Int, Int, Int, Real, UnsignedInt) override {}
-    void drawFillRect(Int, Int, Int, Int, UnsignedInt) override {}
-    void drawRectClock(Int, Int, Int, Int, Int, UnsignedInt) override {}
-    void drawRemainingRectClock(Int, Int, Int, Int, Int, UnsignedInt) override {}
+    void drawLine(Int x0, Int y0, Int x1, Int y1, Real width, UnsignedInt color) override
+    {
+        AndroidVulkanDrawLine(x0, y0, x1, y1, width, color);
+    }
+    void drawLine(Int x0, Int y0, Int x1, Int y1, Real width, UnsignedInt, UnsignedInt color2) override
+    {
+        AndroidVulkanDrawLine(x0, y0, x1, y1, width, color2);
+    }
+    void drawOpenRect(Int x, Int y, Int width, Int height, Real lineWidth, UnsignedInt color) override
+    {
+        AndroidVulkanDrawOpenRect(x, y, width, height, lineWidth, color);
+    }
+    void drawFillRect(Int x, Int y, Int width, Int height, UnsignedInt color) override
+    {
+        AndroidVulkanDrawFillRect(x, y, width, height, color);
+    }
+    void drawRectClock(Int x, Int y, Int width, Int height, Int percent, UnsignedInt color) override
+    {
+        AndroidVulkanDrawFillRect(x, y, width * std::max(0, std::min(percent, 100)) / 100, height, color);
+    }
+    void drawRemainingRectClock(Int x, Int y, Int width, Int height, Int percent, UnsignedInt color) override
+    {
+        const Int filled = width * std::max(0, std::min(percent, 100)) / 100;
+        AndroidVulkanDrawFillRect(x + filled, y, width - filled, height, color);
+    }
     void drawImage(const Image*, Int, Int, Int, Int, Color, DrawImageMode) override {}
     void drawScaledVideoBuffer(VideoBuffer*, VideoStreamInterface*) override {}
     void drawVideoBuffer(VideoBuffer*, Int, Int, Int, Int) override {}

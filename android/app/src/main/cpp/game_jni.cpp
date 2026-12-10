@@ -65,6 +65,30 @@ extern "C" void AndroidVulkanDisplayGetSize(int* width, int* height) {
     }
 }
 
+extern "C" void AndroidVulkanDrawFillRect(int x, int y, int width, int height, unsigned int argb) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddFillRect(static_cast<float>(x), static_cast<float>(y),
+                               static_cast<float>(width), static_cast<float>(height), argb);
+    }
+}
+
+extern "C" void AndroidVulkanDrawLine(int x0, int y0, int x1, int y1, float thickness, unsigned int argb) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddLine(static_cast<float>(x0), static_cast<float>(y0),
+                           static_cast<float>(x1), static_cast<float>(y1), thickness, argb);
+    }
+}
+
+extern "C" void AndroidVulkanDrawOpenRect(int x, int y, int width, int height, float thickness, unsigned int argb) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddOpenRect(static_cast<float>(x), static_cast<float>(y),
+                               static_cast<float>(width), static_cast<float>(height), thickness, argb);
+    }
+}
+
 extern "C" void AndroidVulkanDisplayFrame() {
     // The VulkanRenderer presentation thread owns the swapchain; the engine
     // frame hook is the place where scene command buffers will be submitted.

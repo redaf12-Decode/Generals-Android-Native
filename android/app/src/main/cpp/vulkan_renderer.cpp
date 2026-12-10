@@ -3,6 +3,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -475,6 +476,47 @@ bool VulkanRenderer::RecreateSwapchain() {
     return true;
 }
 
+void VulkanRenderer::AddFillRect(float x, float y, float width, float height, uint32_t argb) {
+    if (width <= 0.0f || height <= 0.0f) {
+        return;
+    }
+    ClearRect rect{};
+    rect.x = x;
+    rect.y = y;
+    rect.width = width;
+    rect.height = height;
+    rect.a = static_cast<float>((argb >> 24) & 0xFF) / 255.0f;
+    rect.r = static_cast<float>((argb >> 16) & 0xFF) / 255.0f;
+    rect.g = static_cast<float>((argb >> 8) & 0xFF) / 255.0f;
+    rect.b = static_cast<float>(argb & 0xFF) / 255.0f;
+    std::lock_guard<std::mutex> lock(clearRectsMutex_);
+    if (clearRects_.size() < 32768) {
+        clearRects_.push_back(rect);
+    }
+}
+
+void VulkanRenderer::AddLine(float x0, float y0, float x1, float y1, float thickness, uint32_t argb) {
+    const float dx = x1 - x0;
+    const float dy = y1 - y0;
+    const int steps = static_cast<int>(std::max(std::fabs(dx), std::fabs(dy)));
+    const float size = std::max(1.0f, thickness);
+    if (steps <= 0) {
+        AddFillRect(x0, y0, size, size, argb);
+        return;
+    }
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        AddFillRect(x0 + dx * t, y0 + dy * t, size, size, argb);
+    }
+}
+
+void VulkanRenderer::AddOpenRect(float x, float y, float width, float height, float thickness, uint32_t argb) {
+    AddLine(x, y, x + width, y, thickness, argb);
+    AddLine(x + width, y, x + width, y + height, thickness, argb);
+    AddLine(x + width, y + height, x, y + height, thickness, argb);
+    AddLine(x, y + height, x, y, thickness, argb);
+}
+
 void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex) {
     VkCommandBufferBeginInfo beginInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS) {
@@ -493,6 +535,38 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
     renderPassInfo.pClearValues = &clearValue;
 
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+    std::vector<ClearRect> rects;
+    {
+        std::lock_guard<std::mutex> lock(clearRectsMutex_);
+        rects.swap(clearRects_);
+    }
+    for (const ClearRect& rect : rects) {
+        int x0 = static_cast<int>(std::floor(rect.x));
+        int y0 = static_cast<int>(std::floor(rect.y));
+        int x1 = static_cast<int>(std::ceil(rect.x + rect.width));
+        int y1 = static_cast<int>(std::ceil(rect.y + rect.height));
+        x0 = std::max(0, std::min(x0, static_cast<int>(swapchainExtent_.width)));
+        y0 = std::max(0, std::min(y0, static_cast<int>(swapchainExtent_.height)));
+        x1 = std::max(0, std::min(x1, static_cast<int>(swapchainExtent_.width)));
+        y1 = std::max(0, std::min(y1, static_cast<int>(swapchainExtent_.height)));
+        if (x1 <= x0 || y1 <= y0) {
+            continue;
+        }
+
+        VkClearAttachment attachment{};
+        attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        attachment.colorAttachment = 0;
+        attachment.clearValue.color = {{rect.r, rect.g, rect.b, rect.a}};
+
+        VkClearRect clearRect{};
+        clearRect.rect.offset = {x0, y0};
+        clearRect.rect.extent = {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)};
+        clearRect.baseArrayLayer = 0;
+        clearRect.layerCount = 1;
+        vkCmdClearAttachments(commandBuffer, 1, &attachment, 1, &clearRect);
+    }
+
     vkCmdEndRenderPass(commandBuffer);
     vkEndCommandBuffer(commandBuffer);
 }
