@@ -1,5 +1,6 @@
 #include "vulkan_renderer.h"
 #include "vulkan_shaders.h"
+#include "vulkan_scene_shaders.h"
 
 #include <android/log.h>
 
@@ -35,10 +36,11 @@ bool VulkanRenderer::Initialize(ANativeWindow* window) {
     }
 
     if (!CreateInstance() || !CreateSurface() || !PickPhysicalDevice() || !CreateDevice() ||
-        !CreateSwapchain() || !CreateImageViews() || !CreateRenderPass() ||
-        !CreateFramebuffers() || !CreateCommandPool() || !CreateCommandBuffers() ||
-        !CreateSyncObjects() || !CreateDescriptorSetLayout() || !CreateDescriptorPool() ||
-        !CreateGraphicsPipeline() || !CreateVertexBuffer(1024 * 1024)) {
+        !CreateSwapchain() || !CreateImageViews() || !CreateDepthResources() ||
+        !CreateRenderPass() || !CreateFramebuffers() || !CreateCommandPool() ||
+        !CreateCommandBuffers() || !CreateSyncObjects() || !CreateDescriptorSetLayout() ||
+        !CreateDescriptorPool() || !CreateGraphicsPipeline() || !CreateScenePipeline() ||
+        !CreateVertexBuffer(1024 * 1024) || !EnsureSceneVertexBuffer(1024 * 1024)) {
         Shutdown();
         return false;
     }
@@ -73,6 +75,7 @@ void VulkanRenderer::Shutdown() {
     }
 
     DestroyVertexBuffer();
+    DestroySceneVertexBuffer();
     for (auto& pair : textures_) {
         TextureEntry& texture = pair.second;
         if (texture.sampler != VK_NULL_HANDLE) {
@@ -90,6 +93,7 @@ void VulkanRenderer::Shutdown() {
     }
     textures_.clear();
     DestroyGraphicsPipeline();
+    DestroyScenePipeline();
     if (descriptorPool_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
         descriptorPool_ = VK_NULL_HANDLE;
@@ -106,6 +110,7 @@ void VulkanRenderer::Shutdown() {
     commandBuffers_.clear();
 
     DestroySwapchain();
+    DestroyDepthResources();
 
     if (renderPass_ != VK_NULL_HANDLE) {
         vkDestroyRenderPass(device_, renderPass_, nullptr);
@@ -361,6 +366,74 @@ bool VulkanRenderer::CreateImageViews() {
     return true;
 }
 
+bool VulkanRenderer::CreateDepthResources() {
+    depthFormat_ = VK_FORMAT_D32_SFLOAT;
+
+    VkImageCreateInfo imageInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    imageInfo.imageType = VK_IMAGE_TYPE_2D;
+    imageInfo.extent = {swapchainExtent_.width, swapchainExtent_.height, 1};
+    imageInfo.mipLevels = 1;
+    imageInfo.arrayLayers = 1;
+    imageInfo.format = depthFormat_;
+    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    imageInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    VkResult result = vkCreateImage(device_, &imageInfo, nullptr, &depthImage_);
+    if (result != VK_SUCCESS) {
+        LogError("vkCreateImage(depth) failed", result);
+        return false;
+    }
+
+    VkMemoryRequirements memoryRequirements{};
+    vkGetImageMemoryRequirements(device_, depthImage_, &memoryRequirements);
+
+    VkMemoryAllocateInfo allocateInfo{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocateInfo.allocationSize = memoryRequirements.size;
+    allocateInfo.memoryTypeIndex = FindMemoryType(memoryRequirements.memoryTypeBits,
+                                                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    result = vkAllocateMemory(device_, &allocateInfo, nullptr, &depthImageMemory_);
+    if (result != VK_SUCCESS) {
+        LogError("vkAllocateMemory(depth) failed", result);
+        return false;
+    }
+    vkBindImageMemory(device_, depthImage_, depthImageMemory_, 0);
+
+    VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    viewInfo.image = depthImage_;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = depthFormat_;
+    viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    viewInfo.subresourceRange.baseMipLevel = 0;
+    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.baseArrayLayer = 0;
+    viewInfo.subresourceRange.layerCount = 1;
+
+    result = vkCreateImageView(device_, &viewInfo, nullptr, &depthImageView_);
+    if (result != VK_SUCCESS) {
+        LogError("vkCreateImageView(depth) failed", result);
+        return false;
+    }
+    return true;
+}
+
+void VulkanRenderer::DestroyDepthResources() {
+    if (depthImageView_ != VK_NULL_HANDLE) {
+        vkDestroyImageView(device_, depthImageView_, nullptr);
+        depthImageView_ = VK_NULL_HANDLE;
+    }
+    if (depthImage_ != VK_NULL_HANDLE) {
+        vkDestroyImage(device_, depthImage_, nullptr);
+        depthImage_ = VK_NULL_HANDLE;
+    }
+    if (depthImageMemory_ != VK_NULL_HANDLE) {
+        vkFreeMemory(device_, depthImageMemory_, nullptr);
+        depthImageMemory_ = VK_NULL_HANDLE;
+    }
+}
+
 bool VulkanRenderer::CreateRenderPass() {
     VkAttachmentDescription colorAttachment{};
     colorAttachment.format = swapchainFormat_;
@@ -372,26 +445,45 @@ bool VulkanRenderer::CreateRenderPass() {
     colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
+    VkAttachmentDescription depthAttachment{};
+    depthAttachment.format = depthFormat_;
+    depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    depthAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
     VkAttachmentReference colorReference{};
     colorReference.attachment = 0;
     colorReference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    VkAttachmentReference depthReference{};
+    depthReference.attachment = 1;
+    depthReference.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &colorReference;
+    subpass.pDepthStencilAttachment = &depthReference;
 
     VkSubpassDependency dependency{};
     dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
     dependency.dstSubpass = 0;
-    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
     dependency.srcAccessMask = 0;
-    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 
+    const VkAttachmentDescription attachments[] = {colorAttachment, depthAttachment};
     VkRenderPassCreateInfo createInfo{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-    createInfo.attachmentCount = 1;
-    createInfo.pAttachments = &colorAttachment;
+    createInfo.attachmentCount = 2;
+    createInfo.pAttachments = attachments;
     createInfo.subpassCount = 1;
     createInfo.pSubpasses = &subpass;
     createInfo.dependencyCount = 1;
@@ -408,10 +500,11 @@ bool VulkanRenderer::CreateRenderPass() {
 bool VulkanRenderer::CreateFramebuffers() {
     framebuffers_.resize(swapchainImageViews_.size());
     for (size_t i = 0; i < swapchainImageViews_.size(); ++i) {
+        const VkImageView attachments[] = {swapchainImageViews_[i], depthImageView_};
         VkFramebufferCreateInfo createInfo{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
         createInfo.renderPass = renderPass_;
-        createInfo.attachmentCount = 1;
-        createInfo.pAttachments = &swapchainImageViews_[i];
+        createInfo.attachmentCount = 2;
+        createInfo.pAttachments = attachments;
         createInfo.width = swapchainExtent_.width;
         createInfo.height = swapchainExtent_.height;
         createInfo.layers = 1;
@@ -473,6 +566,7 @@ bool VulkanRenderer::CreateSyncObjects() {
 }
 
 void VulkanRenderer::DestroySwapchain() {
+    DestroyDepthResources();
     for (VkFramebuffer framebuffer : framebuffers_) {
         vkDestroyFramebuffer(device_, framebuffer, nullptr);
     }
@@ -499,8 +593,9 @@ bool VulkanRenderer::RecreateSwapchain() {
         renderPass_ = VK_NULL_HANDLE;
     }
 
-    if (!CreateSwapchain() || !CreateImageViews() || !CreateRenderPass() ||
-        !CreateFramebuffers() || !CreateCommandBuffers() || !CreateGraphicsPipeline()) {
+    if (!CreateSwapchain() || !CreateImageViews() || !CreateDepthResources() ||
+        !CreateRenderPass() || !CreateFramebuffers() || !CreateCommandBuffers() ||
+        !CreateGraphicsPipeline() || !CreateScenePipeline()) {
         return false;
     }
     return true;
@@ -553,16 +648,17 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
         return;
     }
 
-    VkClearValue clearValue{};
-    clearValue.color = {{0.015f, 0.045f, 0.075f, 1.0f}};
+    VkClearValue clearValues[2]{};
+    clearValues[0].color = {{0.015f, 0.045f, 0.075f, 1.0f}};
+    clearValues[1].depthStencil = {1.0f, 0};
 
     VkRenderPassBeginInfo renderPassInfo{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     renderPassInfo.renderPass = renderPass_;
     renderPassInfo.framebuffer = framebuffers_[imageIndex];
     renderPassInfo.renderArea.offset = {0, 0};
     renderPassInfo.renderArea.extent = swapchainExtent_;
-    renderPassInfo.clearValueCount = 1;
-    renderPassInfo.pClearValues = &clearValue;
+    renderPassInfo.clearValueCount = 2;
+    renderPassInfo.pClearValues = clearValues;
 
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 
@@ -595,6 +691,49 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
         clearRect.baseArrayLayer = 0;
         clearRect.layerCount = 1;
         vkCmdClearAttachments(commandBuffer, 1, &attachment, 1, &clearRect);
+    }
+
+    std::vector<SceneDraw> scenes;
+    {
+        std::lock_guard<std::mutex> lock(sceneMutex_);
+        scenes.swap(sceneDraws_);
+    }
+    if (!scenes.empty() && scenePipeline_ != VK_NULL_HANDLE) {
+        size_t totalVertices = 0;
+        for (const SceneDraw& scene : scenes) {
+            totalVertices += scene.vertices.size();
+        }
+        if (EnsureSceneVertexBuffer(totalVertices * sizeof(SceneVertex))) {
+            auto* destination = static_cast<SceneVertex*>(sceneVertexBufferMapped_);
+            std::vector<uint32_t> firstVertices;
+            firstVertices.reserve(scenes.size());
+            uint32_t cursor = 0;
+            for (const SceneDraw& scene : scenes) {
+                std::memcpy(destination + cursor, scene.vertices.data(),
+                            scene.vertices.size() * sizeof(SceneVertex));
+                firstVertices.push_back(cursor);
+                cursor += static_cast<uint32_t>(scene.vertices.size());
+            }
+
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, scenePipeline_);
+            VkViewport viewport{};
+            viewport.width = static_cast<float>(swapchainExtent_.width);
+            viewport.height = static_cast<float>(swapchainExtent_.height);
+            viewport.minDepth = 0.0f;
+            viewport.maxDepth = 1.0f;
+            vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+            VkRect2D scissor{{0, 0}, swapchainExtent_};
+            vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+
+            VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(commandBuffer, 0, 1, &sceneVertexBuffer_, &offset);
+            for (size_t i = 0; i < scenes.size(); ++i) {
+                vkCmdPushConstants(commandBuffer, scenePipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT,
+                                   0, sizeof(scenes[i].mvp), scenes[i].mvp);
+                vkCmdDraw(commandBuffer, static_cast<uint32_t>(scenes[i].vertices.size()), 1,
+                          firstVertices[i], 0);
+            }
+        }
     }
 
     std::vector<TexturedDraw> draws;

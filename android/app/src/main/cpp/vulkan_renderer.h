@@ -37,6 +37,18 @@ public:
                          float u0, float v0, float u1, float v1,
                          int x, int y, int width, int height, uint32_t argb);
 
+    struct SceneVertex {
+        float x;
+        float y;
+        float z;
+        float r;
+        float g;
+        float b;
+        float a;
+    };
+    void AddSceneMesh(const float mvp[16], const SceneVertex* vertices, size_t vertexCount);
+    void AddSceneTestTriangle();
+
 private:
     struct DrawVertex {
         float x;
@@ -54,6 +66,11 @@ private:
         std::vector<DrawVertex> vertices;
     };
 
+    struct SceneDraw {
+        float mvp[16] = {};
+        std::vector<SceneVertex> vertices;
+    };
+
     struct TextureEntry {
         VkImage image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -68,6 +85,8 @@ private:
     bool CreateDevice();
     bool CreateSwapchain();
     bool CreateImageViews();
+    bool CreateDepthResources();
+    void DestroyDepthResources();
     bool CreateRenderPass();
     bool CreateFramebuffers();
     bool CreateCommandPool();
@@ -78,9 +97,13 @@ private:
     bool CreateDescriptorPool();
     bool CreateGraphicsPipeline();
     void DestroyGraphicsPipeline();
+    bool CreateScenePipeline();
+    void DestroyScenePipeline();
     bool CreateVertexBuffer(size_t size);
     void DestroyVertexBuffer();
     bool EnsureVertexBuffer(size_t size);
+    void DestroySceneVertexBuffer();
+    bool EnsureSceneVertexBuffer(size_t size);
     bool CreateTexture(const std::string& key, const uint8_t* rgba, int width, int height);
     uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) const;
     VkCommandBuffer BeginSingleTimeCommands();
@@ -119,10 +142,23 @@ private:
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 
+    VkFormat depthFormat_ = VK_FORMAT_UNDEFINED;
+    VkImage depthImage_ = VK_NULL_HANDLE;
+    VkDeviceMemory depthImageMemory_ = VK_NULL_HANDLE;
+    VkImageView depthImageView_ = VK_NULL_HANDLE;
+
+    VkPipelineLayout scenePipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline scenePipeline_ = VK_NULL_HANDLE;
+
     VkBuffer vertexBuffer_ = VK_NULL_HANDLE;
     VkDeviceMemory vertexBufferMemory_ = VK_NULL_HANDLE;
     void* vertexBufferMapped_ = nullptr;
     size_t vertexBufferCapacity_ = 0;
+
+    VkBuffer sceneVertexBuffer_ = VK_NULL_HANDLE;
+    VkDeviceMemory sceneVertexBufferMemory_ = VK_NULL_HANDLE;
+    void* sceneVertexBufferMapped_ = nullptr;
+    size_t sceneVertexBufferCapacity_ = 0;
 
     VkSemaphore imageAvailable_ = VK_NULL_HANDLE;
     VkSemaphore renderFinished_ = VK_NULL_HANDLE;
@@ -144,6 +180,8 @@ private:
     std::mutex clearRectsMutex_;
     std::vector<TexturedDraw> texturedDraws_;
     std::mutex texturedMutex_;
+    std::vector<SceneDraw> sceneDraws_;
+    std::mutex sceneMutex_;
     std::unordered_map<std::string, TextureEntry> textures_;
     std::mutex deviceMutex_;
 

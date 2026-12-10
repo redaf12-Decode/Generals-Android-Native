@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include "vulkan_renderer.h"
 
@@ -104,7 +105,35 @@ extern "C" void AndroidVulkanDisplayFrame() {
     // frame hook is the place where scene command buffers will be submitted.
 }
 
+extern "C" void AndroidVulkanAddSceneMesh(const float* mvp, const float* vertices, int vertexCount) {
+    if (mvp == nullptr || vertices == nullptr || vertexCount <= 0) {
+        return;
+    }
+    std::vector<VulkanRenderer::SceneVertex> converted(static_cast<size_t>(vertexCount));
+    for (int i = 0; i < vertexCount; ++i) {
+        const float* source = vertices + i * 7;
+        converted[i] = {source[0], source[1], source[2], source[3],
+                        source[4], source[5], source[6]};
+    }
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddSceneMesh(mvp, converted.data(), converted.size());
+    }
+}
+
+extern "C" void AndroidVulkanSceneTest() {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddSceneTestTriangle();
+    }
+}
+
 extern "C" void AndroidInputPushTouch(int action, float x, float y, int pointerId, uint32_t time);
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_generalsx_android_GameRenderer_nativeSceneTest(JNIEnv*, jclass) {
+    AndroidVulkanSceneTest();
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_generalsx_android_GameRenderer_nativeTouch(JNIEnv*, jclass, jint action, jfloat x, jfloat y,
