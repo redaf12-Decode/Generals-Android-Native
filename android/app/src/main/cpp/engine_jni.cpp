@@ -22,6 +22,12 @@ Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jst
         }
     }
 
+    if (access("Data/INI/Default/GameData.ini", R_OK) != 0) {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "Game assets not found at Data/INI/Default/GameData.ini; engine is linked but not started");
+        return -1;
+    }
+
     if (CreateGameEngine() == nullptr) {
         __android_log_print(ANDROID_LOG_WARN, kTag,
                             "Android CreateGameEngine is not implemented yet");

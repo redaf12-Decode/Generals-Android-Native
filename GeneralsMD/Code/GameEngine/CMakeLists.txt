@@ -1178,3 +1178,15 @@ target_link_libraries(z_gameengine PUBLIC
 target_precompile_headers(z_gameengine PRIVATE
     [["Precompiled/BasePrecomp.h"]] # Must be first
 )
+
+target_include_directories(z_gameengine PRIVATE
+    ${ZH_ROOT}/Core/GameEngineDevice/Include
+)
+
+target_sources(z_gameengine PRIVATE
+    ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdLocalFile.cpp
+    ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdLocalFileSystem.cpp
+    ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFile.cpp
+    ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFileSystem.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidGameEngine.cpp
+)

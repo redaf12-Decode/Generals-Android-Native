@@ -124,9 +124,4 @@ Bool testMinimumRequirements(ChipsetType*, CpuType*, Int*, MemValueType*, Real*,
     return TRUE;
 }
 
-class GameEngine;
-GameEngine* CreateGameEngine()
-{
-    return nullptr;
-}
 #endif
