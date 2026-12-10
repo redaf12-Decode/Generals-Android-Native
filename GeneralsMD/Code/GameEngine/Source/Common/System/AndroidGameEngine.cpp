@@ -224,6 +224,60 @@ public:
     }
 };
 
+static void AndroidDefaultWindowDraw(GameWindow* window, WinInstanceData*) {
+    if (window == nullptr || TheDisplay == nullptr) {
+        return;
+    }
+    Int x = 0;
+    Int y = 0;
+    Int width = 0;
+    Int height = 0;
+    window->winGetScreenPosition(&x, &y);
+    window->winGetSize(&width, &height);
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    TheDisplay->drawFillRect(x, y, width, height, 0xC0202020);
+    TheDisplay->drawOpenRect(x, y, width, height, 1.0f, 0xFFFFFFFF);
+}
+
+class AndroidGameWindowManager : public GameWindowManagerDummy
+{
+public:
+    GameWindow* winCreateFromScript(AsciiString filename, WindowLayoutInfo* info) override
+    {
+        return GameWindowManager::winCreateFromScript(filename, info);
+    }
+    GameWindow* winGetWindowFromId(GameWindow* window, Int id) override
+    {
+        return GameWindowManager::winGetWindowFromId(window, id);
+    }
+
+    GameWinDrawFunc getDefaultDraw() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getPushButtonImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getPushButtonDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getCheckBoxImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getCheckBoxDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getRadioButtonImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getRadioButtonDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getTabControlImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getTabControlDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getListBoxImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getListBoxDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getComboBoxImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getComboBoxDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getHorizontalSliderImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getHorizontalSliderDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getVerticalSliderImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getVerticalSliderDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getProgressBarImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getProgressBarDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getStaticTextImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getStaticTextDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getTextEntryImageDrawFunc() override { return AndroidDefaultWindowDraw; }
+    GameWinDrawFunc getTextEntryDrawFunc() override { return AndroidDefaultWindowDraw; }
+};
+
 class AndroidGameClient : public GameClient
 {
 public:
@@ -238,6 +292,11 @@ public:
         TheKeyboard = NEW AndroidKeyboard;
         TheKeyboard->init();
         TheKeyboard->setName("TheKeyboard");
+
+        delete TheWindowManager;
+        TheWindowManager = NEW AndroidGameWindowManager;
+        TheWindowManager->init();
+        TheWindowManager->setName("TheWindowManager");
 
         delete TheMouse;
         TheMouse = NEW AndroidMouse;
@@ -257,7 +316,7 @@ public:
     void notifyTerrainObjectMoved(Object*) override {}
     Display* createGameDisplay() override { return NEW VulkanDisplay; }
     InGameUI* createInGameUI() override { return nullptr; }
-    GameWindowManager* createWindowManager() override { return NEW GameWindowManagerDummy; }
+    GameWindowManager* createWindowManager() override { return NEW AndroidGameWindowManager; }
     FontLibrary* createFontLibrary() override { return nullptr; }
     DisplayStringManager* createDisplayStringManager() override { return nullptr; }
     VideoPlayerInterface* createVideoPlayer() override { return nullptr; }
