@@ -104,6 +104,15 @@ extern "C" void AndroidVulkanDisplayFrame() {
     // frame hook is the place where scene command buffers will be submitted.
 }
 
+extern "C" void AndroidInputPushTouch(int action, float x, float y, int pointerId, uint32_t time);
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_generalsx_android_GameRenderer_nativeTouch(JNIEnv*, jclass, jint action, jfloat x, jfloat y,
+                                                    jint pointerId, jlong time) {
+    AndroidInputPushTouch(static_cast<int>(action), static_cast<float>(x), static_cast<float>(y),
+                          static_cast<int>(pointerId), static_cast<uint32_t>(time));
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_generalsx_android_GameRenderer_nativeResize(JNIEnv*, jclass, jint width, jint height) {
     std::lock_guard<std::mutex> lock(gRendererMutex);

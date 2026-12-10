@@ -17,5 +17,7 @@ public final class GameRenderer {
 
     public static native void nativeResize(int width, int height);
 
+    public static native void nativeTouch(int action, float x, float y, int pointerId, long time);
+
     public static native int nativeRunEngine(String gamePath);
 }

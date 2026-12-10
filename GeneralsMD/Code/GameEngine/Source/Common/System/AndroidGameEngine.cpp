@@ -7,11 +7,15 @@
 #include "GameLogic/GameLogic.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/Display.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/Keyboard.h"
+#include "GameClient/Mouse.h"
 #include "StdDevice/Common/StdLocalFileSystem.h"
 #include "StdDevice/Common/StdBIGFileSystem.h"
 #include "Common/FileSystem.h"
 #include "Common/file.h"
 #include "GameClient/Image.h"
+#include "AndroidInput.h"
 #include "stb_image.h"
 
 #include <map>
@@ -165,11 +169,85 @@ public:
     Int getLastFrameDrawCalls() override { return 0; }
 };
 
+class AndroidMouse : public Mouse
+{
+public:
+    void init() override
+    {
+        Mouse::init();
+        m_inputMovesAbsolute = TRUE;
+    }
+    void initCursorResources() override {}
+    void setCursor(MouseCursor) override {}
+    void capture() override {}
+    void releaseCapture() override {}
+
+    UnsignedByte getMouseEvent(MouseIO* result, Bool) override
+    {
+        AndroidTouchEvent touch;
+        if (!AndroidInputPopTouch(&touch)) {
+            return MOUSE_NONE;
+        }
+
+        result->leftState = MBS_None;
+        result->middleState = MBS_None;
+        result->rightState = MBS_None;
+        result->wheelPos = 0;
+        result->pos.x = static_cast<Int>(touch.x);
+        result->pos.y = static_cast<Int>(touch.y);
+        result->time = touch.time;
+
+        switch (touch.action) {
+            case 0:
+                result->leftState = MBS_Down;
+                break;
+            case 2:
+                result->leftState = MBS_Up;
+                break;
+            default:
+                break;
+        }
+        return MOUSE_OK;
+    }
+};
+
+class AndroidKeyboard : public Keyboard
+{
+public:
+    Bool getCapsState() override { return FALSE; }
+    void getKey(KeyboardIO* key) override
+    {
+        key->key = KEY_NONE;
+        key->status = KeyboardIO::STATUS_UNUSED;
+        key->state = 0;
+        key->keyDownTimeMsec = 0;
+    }
+};
+
 class AndroidGameClient : public GameClient
 {
 public:
     AndroidGameClient() = default;
     ~AndroidGameClient() override = default;
+
+    void init() override
+    {
+        GameClient::init();
+
+        delete TheKeyboard;
+        TheKeyboard = NEW AndroidKeyboard;
+        TheKeyboard->init();
+        TheKeyboard->setName("TheKeyboard");
+
+        delete TheMouse;
+        TheMouse = NEW AndroidMouse;
+        TheMouse->init();
+        TheMouse->initCursorResources();
+        TheMouse->initCapture();
+        TheMouse->setPosition(0, 0);
+        TheMouse->setMouseLimits();
+        TheMouse->setName("TheMouse");
+    }
 
     void createRayEffectByTemplate(const Coord3D*, const Coord3D*, const ThingTemplate*) override {}
     void addScorch(const Coord3D*, Real, Scorches) override {}
@@ -179,13 +257,13 @@ public:
     void notifyTerrainObjectMoved(Object*) override {}
     Display* createGameDisplay() override { return NEW VulkanDisplay; }
     InGameUI* createInGameUI() override { return nullptr; }
-    GameWindowManager* createWindowManager() override { return nullptr; }
+    GameWindowManager* createWindowManager() override { return NEW GameWindowManagerDummy; }
     FontLibrary* createFontLibrary() override { return nullptr; }
     DisplayStringManager* createDisplayStringManager() override { return nullptr; }
     VideoPlayerInterface* createVideoPlayer() override { return nullptr; }
     TerrainVisual* createTerrainVisual() override { return nullptr; }
-    Keyboard* createKeyboard() override { return nullptr; }
-    Mouse* createMouse() override { return nullptr; }
+    Keyboard* createKeyboard() override { return NEW AndroidKeyboard; }
+    Mouse* createMouse() override { return NEW AndroidMouse; }
     SnowManager* createSnowManager() override { return nullptr; }
     void setFrameRate(Real) override {}
 };

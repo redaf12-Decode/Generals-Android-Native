@@ -432,7 +432,7 @@ void GameClient::init()
 	TheEva->init();
  	TheEva->setName("TheEva");
 
-	TheDisplayStringManager->postProcessLoad();
+	if (TheDisplayStringManager) TheDisplayStringManager->postProcessLoad();
 
 	TheSnowManager = createSnowManager();
 	if (TheSnowManager)

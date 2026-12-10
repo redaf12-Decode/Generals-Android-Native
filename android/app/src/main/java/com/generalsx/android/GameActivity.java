@@ -1,6 +1,7 @@
 package com.generalsx.android;
 
 import android.os.Bundle;
+import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -41,6 +42,29 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
         surfaceView.setFocusable(true);
         surfaceView.setFocusableInTouchMode(true);
         surfaceView.getHolder().addCallback(this);
+        surfaceView.setOnTouchListener((view, event) -> {
+            final int action;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    action = 0;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    action = 1;
+                    break;
+                case MotionEvent.ACTION_UP:
+                    action = 2;
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    action = 3;
+                    break;
+                default:
+                    return true;
+            }
+            final int index = event.getActionIndex();
+            GameRenderer.nativeTouch(action, event.getX(index), event.getY(index),
+                    event.getPointerId(index), event.getEventTime());
+            return true;
+        });
 
         FrameLayout root = new FrameLayout(this);
         root.addView(surfaceView, new FrameLayout.LayoutParams(
