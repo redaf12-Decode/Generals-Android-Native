@@ -9,19 +9,22 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Bootstrap screen for the Android port.
- *
- * <p>It creates a real {@link SurfaceView}, hands its {@link Surface} to native code, and shows
- * what the Vulkan loader and driver report. This proves the whole chain the engine will need:
- * Java window -&gt; JNI -&gt; libvulkan.so -&gt; VkInstance -&gt; VkAndroidSurfaceKHR -&gt; VkDevice.
+ * The game/probe screen. The launcher passes the selected game and user folders here; the paths
+ * are forwarded to the native layer before the Vulkan probe runs.
  */
 public final class MainActivity extends AppCompatActivity implements SurfaceHolder.Callback {
+    public static final String EXTRA_GAME_PATH = "game_path";
+    public static final String EXTRA_USER_PATH = "user_path";
+    public static final String EXTRA_ARGUMENTS = "arguments";
+
     private SurfaceView surfaceView;
     private TextView reportView;
+    private TextView pathView;
     private ExecutorService probeExecutor;
 
     @Override
@@ -30,10 +33,29 @@ public final class MainActivity extends AppCompatActivity implements SurfaceHold
         setContentView(R.layout.activity_main);
         surfaceView = findViewById(R.id.vulkan_surface);
         reportView = findViewById(R.id.vulkan_report);
+        pathView = findViewById(R.id.path_status);
         probeExecutor = Executors.newSingleThreadExecutor();
         surfaceView.getHolder().addCallback(this);
+
+        String gamePath = getIntent().getStringExtra(EXTRA_GAME_PATH);
+        String userPath = getIntent().getStringExtra(EXTRA_USER_PATH);
+        String[] arguments = getIntent().getStringArrayExtra(EXTRA_ARGUMENTS);
+        if (gamePath == null) {
+            File folder = GameFolderStore.gamePath(this);
+            gamePath = folder != null ? folder.getAbsolutePath() : null;
+        }
+        if (userPath == null) {
+            File folder = GameFolderStore.userPath(this);
+            userPath = folder != null ? folder.getAbsolutePath() : null;
+        }
+        NativePaths.setPaths(gamePath, userPath, arguments);
+        pathView.setText(getString(R.string.path_status,
+                gamePath != null ? gamePath : "?",
+                userPath != null ? userPath : "?"));
+
         findViewById(R.id.vulkan_reprobe).setOnClickListener(
                 view -> runProbe(surfaceView.getHolder().getSurface()));
+        findViewById(R.id.back_to_launcher).setOnClickListener(view -> finish());
     }
 
     @Override

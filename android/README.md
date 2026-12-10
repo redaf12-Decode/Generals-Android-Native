@@ -1,8 +1,12 @@
-# GeneralsX Android bootstrap
+# GeneralsX Android launcher
 
-This is milestone 1 of the Android port: a real Android app that links **libvulkan.so**, creates a
-**VkInstance**, creates a **VkSurfaceKHR** on the app's `SurfaceView`, enumerates physical devices,
-and creates a logical **VkDevice**. It does not start the game yet.
+This is the Android launcher and Vulkan bootstrap for GeneralsX.
+
+- `LauncherActivity` asks for "All files access", browses real folders for the game installation,
+  keeps a separate user-data folder, stores the presets, and starts the game.
+- `MainActivity` receives the selected paths, forwards them to the native layer
+  (`ZH_GAME_DIR`, `ZH_USER_DATA_DIR`), and runs the Vulkan probe.
+- The game installation is used in place; nothing is copied into the app.
 
 The screen shows the loader version, the surface state and, for every physical device, its name,
 Vulkan API version, queue families, swapchain/surface support, surface formats and present modes.
@@ -28,7 +32,7 @@ The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ```bash
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.generalsx.android/.MainActivity
+adb shell am start -n com.generalsx.android/.LauncherActivity
 ```
 
 ## Pinned toolchain
@@ -47,13 +51,20 @@ adb shell am start -n com.generalsx.android/.MainActivity
 
 ```
 android/
-  app/src/main/cpp/            libgeneralsx_vulkan.so: JNI + Vulkan probe
-  app/src/main/java/...        MainActivity, VulkanProbe, report parser
-  app/src/test/java/...        host JVM tests for the report parser
+  app/src/main/cpp/            libgeneralsx_vulkan.so: JNI + Vulkan probe + path bridge
+  app/src/main/java/...        LauncherActivity, MainActivity, folder picker, storage helpers
+  app/src/main/res/layout/     launcher and game/probe screens
+  app/src/test/java/...        host JVM tests for the launcher and report parser
   cmake/android.toolchain.cmake  NDK toolchain wrapper for the engine build (not used by Gradle)
 ```
 
+## Storage
+
+The launcher uses `MANAGE_EXTERNAL_STORAGE` (All files access) and a real-path folder browser.
+The engine reads the selected installation directly and writes `Options.ini`, `Save/` and
+`Replays/` to the separate user folder. See [docs/ANDROID-LAUNCHER.md](../docs/ANDROID-LAUNCHER.md).
+
 ## Next steps
 
-See [docs/ANDROID-PORT.md](../docs/ANDROID-PORT.md) for the architecture and the phase plan
-(engine cross-compile, renderer backend, SDL3, audio, input, storage).
+See [docs/ANDROID-PORT.md](../docs/ANDROID-PORT.md) for the phase plan, and
+[docs/ANDROID-VULKAN-RENDERER.md](../docs/ANDROID-VULKAN-RENDERER.md) for the Vulkan-only renderer.

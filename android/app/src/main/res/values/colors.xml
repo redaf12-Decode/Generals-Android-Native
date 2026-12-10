@@ -4,5 +4,6 @@
     <color name="gx_panel">#E6101418</color>
     <color name="gx_accent">#FFFFD54F</color>
     <color name="gx_text">#FFE6E8EB</color>
+    <color name="gx_error">#FFFF6B6B</color>
     <color name="ic_launcher_background">#FF0B3D2E</color>
 </resources>

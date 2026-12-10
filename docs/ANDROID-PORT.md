@@ -138,8 +138,14 @@ equivalent D3D8-to-Vulkan backend.
 
 - SDL3 for the window, input and audio (AAudio/OpenSL ES backends).
 - `SDLActivity` (or a subclass) to load the engine and hand it the surface.
-- Storage: the engine needs real POSIX paths, not SAF `content://` URIs.
-- Touch input mapping and a minimal launcher for game data selection.
+- Touch input mapping and the SDL3 game activity remain.
+- Storage and launcher: implemented in `android/`; see `docs/ANDROID-LAUNCHER.md`.
+  - `MANAGE_EXTERNAL_STORAGE` plus a real-path folder picker; the game folder is used in place.
+  - separate user folder (`Documents/GeneralsX` by default) with `Save/`, `Replays/`,
+    `ArchivedReplays/`, `Logs/` and a first-run `Options.ini`.
+  - presets for resolution, audio, skip intro and language.
+  - `ZH_GAME_DIR`, `ZH_USER_DATA_DIR`, `-root`, `-user`, `-xres`, `-yres`, `-quickstart`; the
+    user folder becomes the engine's working directory.
 
 ### Phase 4 — Renderer (Vulkan only)
 

@@ -1,6 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">GeneralsX</string>
+
+    <string name="launcher_title">GeneralsX</string>
+    <string name="launcher_subtitle">Choose your game installation. The game runs from its own folder; nothing is copied into the app.</string>
+
+    <string name="section_storage">Storage access</string>
+    <string name="storage_status">All files access: %1$s</string>
+    <string name="storage_grant">Grant storage access</string>
+    <string name="storage_required_title">Storage access required</string>
+    <string name="storage_required_message">The engine reads the .big archives and writes saves and replays directly. Grant All files access, then choose the game folder.</string>
+
+    <string name="section_game_folder">Game folder (Zero Hour)</string>
+    <string name="choose_game_folder">Choose game folder</string>
+    <string name="game_folder_ok">INIZH.big found. The game will run from this folder.</string>
+    <string name="game_folder_invalid">Game folder not valid</string>
+
+    <string name="section_user_folder">User folder (saves, replays, Options.ini)</string>
+    <string name="choose_user_folder">Choose user folder</string>
+    <string name="user_folder_invalid">User folder not writable</string>
+    <string name="user_folder_invalid_message">Could not create Save/, Replays/, ArchivedReplays/ and Logs/ under %1$s.</string>
+
+    <string name="section_presets">Presets</string>
+    <string name="renderer_fixed">Renderer: Vulkan (fixed)</string>
+    <string name="resolution_label">Resolution</string>
+    <string name="audio_label">Enable audio</string>
+    <string name="skip_intro_label">Skip intro (-quickstart)</string>
+    <string name="language_label">Language</string>
+    <string name="play">Play</string>
+    <string name="engine_pending">Engine renderer is not linked in this build yet. Play passes the selected folders to the native Vulkan probe; the game will start from the same paths once the renderer lands.</string>
+    <string name="not_selected">Not selected</string>
+
+    <string name="picker_title">Select folder</string>
+    <string name="picker_hint">Tap a folder to open it. Press &quot;Use this folder&quot; to select the folder shown above.</string>
+    <string name="picker_up">.. (up)</string>
+    <string name="picker_cancel">Cancel</string>
+    <string name="picker_use">Use this folder</string>
+    <string name="picker_unreadable">This folder cannot be listed.</string>
+
+    <string name="path_status">Game: %1$s\nUser: %2$s</string>
+    <string name="back_to_launcher">Launcher</string>
+
     <string name="vulkan_title">Vulkan bootstrap</string>
     <string name="vulkan_probing">Probing Vulkan…</string>
     <string name="vulkan_reprobe">Re-probe</string>

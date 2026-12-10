@@ -33,6 +33,15 @@
             android:textColor="@color/gx_text"
             android:textSize="12sp" />
 
+        <TextView
+            android:id="@+id/path_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/gx_accent"
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
+
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="220dp"
@@ -49,12 +58,25 @@
                 android:textSize="12sp" />
         </ScrollView>
 
-        <Button
-            android:id="@+id/vulkan_reprobe"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
             android:layout_marginTop="8dp"
-            android:text="@string/vulkan_reprobe" />
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/back_to_launcher"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/back_to_launcher" />
+
+            <Button
+                android:id="@+id/vulkan_reprobe"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/vulkan_reprobe" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

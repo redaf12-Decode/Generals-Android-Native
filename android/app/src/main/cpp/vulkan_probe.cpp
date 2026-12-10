@@ -6,6 +6,9 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <cstdio>
 #include <sstream>
 #include <string>
@@ -376,4 +379,67 @@ Java_com_generalsx_android_VulkanProbe_nativeProbe(JNIEnv* env, jclass, jobject 
     }
     vkDestroyInstance(instance, nullptr);
     return Finish(env, report);
+}
+
+
+namespace {
+
+std::string JStringToString(JNIEnv* env, jstring value) {
+    if (value == nullptr) {
+        return {};
+    }
+    const char* chars = env->GetStringUTFChars(value, nullptr);
+    std::string result = chars != nullptr ? chars : "";
+    if (chars != nullptr) {
+        env->ReleaseStringUTFChars(value, chars);
+    }
+    return result;
+}
+
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_generalsx_android_NativePaths_setPaths(JNIEnv* env, jclass, jstring gamePath,
+                                                 jstring userPath, jobjectArray arguments) {
+    const std::string game = JStringToString(env, gamePath);
+    const std::string user = JStringToString(env, userPath);
+    if (!game.empty()) {
+        setenv("ZH_GAME_DIR", game.c_str(), 1);
+    }
+    if (!user.empty()) {
+        setenv("ZH_USER_DATA_DIR", user.c_str(), 1);
+        if (chdir(user.c_str()) == 0) {
+            __android_log_print(ANDROID_LOG_INFO, kLogTag, "cwd=%s", user.c_str());
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, kLogTag, "chdir failed: %s", user.c_str());
+        }
+    }
+    if (!game.empty()) {
+        struct stat info {};
+        if (stat(game.c_str(), &info) == 0 && S_ISDIR(info.st_mode)) {
+            __android_log_print(ANDROID_LOG_INFO, kLogTag, "game_dir=%s", game.c_str());
+            const std::string archive = game + "/INIZH.big";
+            struct stat archiveInfo {};
+            if (stat(archive.c_str(), &archiveInfo) == 0 && S_ISREG(archiveInfo.st_mode)) {
+                __android_log_print(ANDROID_LOG_INFO, kLogTag, "INIZH.big=%lld bytes",
+                        static_cast<long long>(archiveInfo.st_size));
+            } else {
+                __android_log_print(ANDROID_LOG_ERROR, kLogTag, "INIZH.big missing at %s",
+                        archive.c_str());
+            }
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, kLogTag, "game_dir inaccessible: %s", game.c_str());
+        }
+    }
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "user_data_dir=%s", user.c_str());
+    if (arguments != nullptr) {
+        const jsize count = env->GetArrayLength(arguments);
+        for (jsize i = 0; i < count; ++i) {
+            auto argument = static_cast<jstring>(env->GetObjectArrayElement(arguments, i));
+            const std::string value = JStringToString(env, argument);
+            __android_log_print(ANDROID_LOG_INFO, kLogTag, "arg[%d]=%s",
+                    static_cast<int>(i), value.c_str());
+            env->DeleteLocalRef(argument);
+        }
+    }
 }

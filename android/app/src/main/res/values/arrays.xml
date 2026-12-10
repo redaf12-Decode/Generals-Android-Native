@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="resolution_labels">
+        <item>Auto (device)</item>
+        <item>1280 x 720</item>
+        <item>1920 x 1080</item>
+        <item>800 x 600</item>
+    </string-array>
+    <string-array name="resolution_values">
+        <item>auto</item>
+        <item>1280x720</item>
+        <item>1920x1080</item>
+        <item>800x600</item>
+    </string-array>
+    <string-array name="language_labels">
+        <item>English</item>
+        <item>Français</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>Italiano</item>
+        <item>한국어</item>
+        <item>中文</item>
+    </string-array>
+</resources>
