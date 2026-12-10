@@ -36,9 +36,8 @@
 
 #pragma once
 
-#pragma warning (push, 3)
 #include "mss.h"
-#pragma warning (pop)
+#include "WWLib/mutex.h"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -63,7 +62,7 @@ class MMSLockClass
 		~MMSLockClass () { ::AIL_unlock (); }
 
 
-	static CRITICAL_SECTION _MSSLockCriticalSection;
+	                static CriticalSectionClass _MSSLockCriticalSection;
 };
 
 
@@ -74,10 +73,13 @@ class MMSLockClass
 __inline LPCTSTR
 Get_Filename_From_Path (LPCTSTR path)
 {
-	// Find the last occurrence of the directory deliminator
-	LPCTSTR filename = ::strrchr (path, '\\');
+	// Find the last occurrence of either directory delimiter.
+	LPCTSTR filename = ::strrchr (path, '/');
+	LPCTSTR backslash = ::strrchr (path, '\\');
+	if (backslash != nullptr && (filename == nullptr || backslash > filename)) {
+		filename = backslash;
+	}
 	if (filename != nullptr) {
-		// Increment past the directory deliminator
 		filename ++;
 	} else {
 		filename = path;

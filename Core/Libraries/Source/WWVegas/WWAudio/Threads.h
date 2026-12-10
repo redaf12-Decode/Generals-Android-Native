@@ -32,73 +32,45 @@
 
 #pragma once
 
-#include "windows.h"
 #include "WWLib/Vector.h"
 #include "WWLib/mutex.h"
 
-// Forward declarations
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <thread>
+
 class RefCountClass;
 
-
-//////////////////////////////////////////////////////////////////////////
-//
-//	WWAudioThreadsClass
-//
-//	Simple class that provides a common namespace for tying thread
-// information together.
-//
-//////////////////////////////////////////////////////////////////////////
 class WWAudioThreadsClass
 {
-	public:
+public:
+    WWAudioThreadsClass();
+    ~WWAudioThreadsClass();
 
-		//////////////////////////////////////////////////////////////////////
-		//	Public constructors/destructors
-		//////////////////////////////////////////////////////////////////////
-		WWAudioThreadsClass ();
-		~WWAudioThreadsClass ();
+    static void Create_Delayed_Release_Thread(void *param = nullptr);
+    static void End_Delayed_Release_Thread(uint32_t timeout = 20000);
+    static void Add_Delayed_Release_Object(RefCountClass *object, uint32_t delay = 2000);
+    static void Flush_Delayed_Release_Objects();
 
-		//////////////////////////////////////////////////////////////////////
-		//	Public methods
-		//////////////////////////////////////////////////////////////////////
+private:
+    static void Delayed_Release_Thread_Proc(void *param);
 
-		//
-		//	Delayed release mechanism
-		//
-		static HANDLE		Create_Delayed_Release_Thread (LPVOID param = nullptr);
-		static void			End_Delayed_Release_Thread (DWORD timeout = 20000);
-		static void			Add_Delayed_Release_Object (RefCountClass *object, DWORD delay = 2000);
-		static void			Flush_Delayed_Release_Objects ();
+    struct DELAYED_RELEASE_INFO
+    {
+        RefCountClass *object;
+        uint32_t time;
+        DELAYED_RELEASE_INFO *next;
+    };
 
-	private:
-
-		//////////////////////////////////////////////////////////////////////
-		//	Private methods
-		//////////////////////////////////////////////////////////////////////
-		static void	__cdecl Delayed_Release_Thread_Proc (LPVOID param);
-
-		//////////////////////////////////////////////////////////////////////
-		//	Private data types
-		//////////////////////////////////////////////////////////////////////
-		typedef struct _DELAYED_RELEASE_INFO
-		{
-			RefCountClass *	object;
-			DWORD					time;
-
-			_DELAYED_RELEASE_INFO *next;
-
-		} DELAYED_RELEASE_INFO;
-
-		//typedef DynamicVectorClass<DELAYED_RELEASE_INFO *>	RELEASE_LIST;
-
-		//////////////////////////////////////////////////////////////////////
-		//	Private member data
-		//////////////////////////////////////////////////////////////////////
-		static HANDLE						m_hDelayedReleaseThread;
-		static HANDLE						m_hDelayedReleaseEvent;
-		//static RELEASE_LIST		m_ReleaseList;
-		static CriticalSectionClass	m_CriticalSection;
-		static DELAYED_RELEASE_INFO *	m_ReleaseListHead;
-		static CriticalSectionClass	m_ListMutex;
-		static bool							m_IsShuttingDown;
+    static std::thread m_DelayedReleaseThread;
+    static std::mutex m_DelayedReleaseMutex;
+    static std::condition_variable m_DelayedReleaseCV;
+    static bool m_DelayedReleaseThreadRunning;
+    static bool m_DelayedReleaseShutdown;
+    static CriticalSectionClass m_CriticalSection;
+    static DELAYED_RELEASE_INFO *m_ReleaseListHead;
+    static CriticalSectionClass m_ListMutex;
+    static std::atomic<bool> m_IsShuttingDown;
 };

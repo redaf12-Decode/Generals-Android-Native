@@ -14,8 +14,9 @@ small so the Android build, NDK and Vulkan chain can be verified on their own.
 
 **Milestone 2 (in progress): the engine's core libraries cross-compile for `arm64-v8a`.**
 `core_wwmath`, `core_wwlib`, `core_wwdebug`, `core_wwsaveload` and `core_wwstub` build with the
-NDK toolchain. The D3D8 renderer, `WWDownload` and `WWAudio` still need platform ports; the APK
-continues to ship only the Vulkan probe until those land.
+NDK toolchain. `WWAudio` and `WWDownload` also build for `arm64-v8a`; `WWDownload`'s FTP
+client is stubbed on POSIX. The D3D8 renderer still needs the Vulkan port, and the APK
+continues to ship only the Vulkan probe until it lands.
 
 ## Target architecture
 
@@ -33,7 +34,7 @@ NativeActivity / SDLActivity (Java)
    v
 libmain.so / libgenerals.so (engine, cross-compiled with the NDK)
    |-- SDL3 (window, input, audio, Vulkan surface)
-   |-- renderer: SDL_GPU Vulkan backend, or a native GLES backend
+   |-- renderer: SDL_GPU Vulkan backend
    `-- game logic, assets from the user's installation
 ```
 
@@ -119,17 +120,17 @@ Completed:
   Windows-only profiler from the Android link closure.
 - Applied the reference GameSpy patches: `GSI_UNIX` instead of `_UNIX`, C-only `strlwr`
   declarations, and no `pthread_cancel` on bionic. PIC is enabled for the GameSpy targets.
+- `WWAudio`: POSIX `std::thread`/`std::condition_variable` delayed-release layer, portable
+  path handling, cross-platform `MMSLockClass`, and pointer-sized Miles user data.
+- `WWDownload`: POSIX build with a stubbed `CDownload`/`Cftp` and registry; patch downloads
+  are disabled on Android and the Windows FTP client is unchanged.
 
 Remaining blockers:
 
 - `WW3D2`/`z_ww3d2`: the D3D8 headers (`d3d8.h`, `d3d8types.h`) include `<windows.h>` and
   `<objbase.h>`; the renderer calls `Direct3DCreate8`. Android needs the reference's
-  D3D9-shaped POSIX layer plus a native GLES/Vulkan backend, or an equivalent D3D8 backend.
-- `WWDownload`/`z_wwdownload`: `winsock.h` and `sys/timeb.h`; port to POSIX sockets or exclude
-  the online download path on Android.
-- `WWAudio`/`z_wwaudio`: `Threads.h`/`Threads.cpp` use Win32 events and `_beginthread`;
-  `Utils.h` uses `CRITICAL_SECTION`. Port to `std::thread`/`std::condition_variable` and
-  `CriticalSectionClass`, or replace the legacy audio path with the miniaudio manager.
+  D3D9-shaped POSIX layer plus a native Vulkan backend (GLES is out of scope), or an
+equivalent D3D8-to-Vulkan backend.
 - `FindThreads` reports no separate `pthread` library; bionic has pthreads in libc, so check
   `CMAKE_HAVE_LIBC_PTHREAD` before depending on `Threads::Threads`.
 
@@ -140,15 +141,17 @@ Remaining blockers:
 - Storage: the engine needs real POSIX paths, not SAF `content://` URIs.
 - Touch input mapping and a minimal launcher for game data selection.
 
-### Phase 4 — Renderer
+### Phase 4 — Renderer (Vulkan only)
 
 - The fork's `WW3D2` still compiles the D3D8 core. `d3d8.h` pulls in `<windows.h>` and
   `<objbase.h>`, and `dx8wrapper.cpp` calls `Direct3DCreate8`; neither exists on Android.
-- Two viable paths: (a) port the reference's `PosixD3D9` compatibility headers and GLES backend
-  and adapt the fork's D3D8 calls to that shape, or (b) implement a D3D8-shaped backend over
-  SDL_GPU/Vulkan. The reference's `docs/gles` and
-  `GameEngineDevice/Source/PosixDevice/Render` are the working example.
-- The choice is compile-time, not a runtime fallback.
+- The Android renderer is Vulkan-only. GLES, `gles_backend` and `ZH_RENDERER_GLES_ONLY` are
+  out of scope; the build defines `ZH_RENDERER_VULKAN_ONLY=1` and
+  `ANDROID_RENDERER_BACKEND=VULKAN`.
+- Port the reference's `Platform/PosixD3D9` and Vulkan-only `PosixDevice/Render`
+  (`posixd3d9`), or keep the D3D8 front end behind a `d3d8to9` proxy. The D3D9-shaped
+  headers are vendored and syntax-checked for the NDK.
+- See `docs/ANDROID-VULKAN-RENDERER.md` for the file map, options and phases.
 
 ### Phase 5 — Packaging
 
@@ -161,8 +164,8 @@ Remaining blockers:
   installation.
 - **NDK Clang defines `__linux__`.** Treat `__linux__` as "POSIX, maybe Android"; use `__ANDROID__`
   for Android-only paths.
-- **Vulkan is optional at install time.** The manifest declares it `required=false` so the APK
-  installs on GLES-only devices; the probe reports the real capability.
+- **Vulkan is required by the engine renderer.** The probe APK declares it `required=false`
+  so it installs on devices without Vulkan and reports the real capability.
 - **This repository is based on the x64 Vulkan fork of TheSuperHackers/GeneralsGameCode**, not on
   the `Generals-Reforged-Android` reference repository. The reference was used for Android/Gradle
   conventions (NDK toolchain wrapper, Vulkan probe shape, manifest features), not copied wholesale.

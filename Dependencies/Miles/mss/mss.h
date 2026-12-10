@@ -78,6 +78,18 @@ typedef uint32_t U32;
 typedef int32_t S32;
 typedef float F32;
 
+#if defined(_WIN32)
+typedef S32 AIL_USER_DATA;
+#else
+typedef intptr_t AIL_USER_DATA;
+#endif
+
+#if !defined(_WIN32)
+typedef void *HANDLE;
+typedef const char *LPCTSTR;
+typedef void *LPVOID;
+#endif
+
 /*
  * These will have been structs in the real SDK headers, but are only accessed through pointers
  * so we don't care unless access to the internals is required.
@@ -234,7 +246,7 @@ void __stdcall AIL_set_file_callbacks(AIL_file_open_callback opencb, AIL_file_cl
     AIL_file_seek_callback seekcb, AIL_file_read_callback readcb);
 void __stdcall AIL_release_3D_sample_handle(H3DSAMPLE sample);
 H3DSAMPLE __stdcall AIL_allocate_3D_sample_handle(HPROVIDER lib);
-void __stdcall AIL_set_3D_user_data(H3DPOBJECT obj, U32 index, S32 value);
+void __stdcall AIL_set_3D_user_data(H3DPOBJECT obj, U32 index, AIL_USER_DATA value);
 void __stdcall AIL_unlock(void);
 void __stdcall AIL_unlock_mutex(void);
 void __stdcall AIL_lock(void);
@@ -245,10 +257,10 @@ S32 __stdcall AIL_enumerate_3D_providers(HPROENUM* next, HPROVIDER* dest, char**
 M3DRESULT __stdcall AIL_open_3D_provider(HPROVIDER lib);
 char* __stdcall AIL_last_error(void);
 H3DPOBJECT __stdcall AIL_open_3D_listener(HPROVIDER lib);
-S32 __stdcall AIL_3D_user_data(H3DPOBJECT obj, U32 index);
-S32 __stdcall AIL_sample_user_data(HSAMPLE sample, U32 index);
+AIL_USER_DATA __stdcall AIL_3D_user_data(H3DPOBJECT obj, U32 index);
+AIL_USER_DATA __stdcall AIL_sample_user_data(HSAMPLE sample, U32 index);
 HSAMPLE __stdcall AIL_allocate_sample_handle(HDIGDRIVER dig);
-void __stdcall AIL_set_sample_user_data(HSAMPLE sample, U32 index, S32 value);
+void __stdcall AIL_set_sample_user_data(HSAMPLE sample, U32 index, AIL_USER_DATA value);
 S32 __stdcall AIL_decompress_ADPCM(const AILSOUNDINFO *info, void **outdata, U32 *outsize);
 void __stdcall AIL_get_DirectSound_info(HSAMPLE sample, AILLPDIRECTSOUND *lplpDS, AILLPDIRECTSOUNDBUFFER *lplpDSB);
 void __stdcall AIL_mem_free_lock(void *ptr);

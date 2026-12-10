@@ -40,6 +40,10 @@
 #include "wwstring.h"
 #include "widestring.h"
 
+#if !defined(_WIN32)
+typedef void *HKEY;
+#endif
+
 class INIClass;
 
 /*

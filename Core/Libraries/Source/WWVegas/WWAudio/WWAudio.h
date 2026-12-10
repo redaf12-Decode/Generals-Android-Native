@@ -37,9 +37,7 @@
 #pragma once
 
 #include "WWLib/always.h"
-#pragma warning (push, 3)
 #include "mss.h"
-#pragma warning (pop)
 
 #include "WWLib/Vector.h"
 #include "SoundBuffer.h"
@@ -491,7 +489,6 @@ private:
 	//	Static member data
 	//////////////////////////////////////////////////////////////////////
 	static WWAudioClass *						_theInstance;
-	static HANDLE									_TimerSyncEvent;
 
 	//////////////////////////////////////////////////////////////////////
 	//	Private data types

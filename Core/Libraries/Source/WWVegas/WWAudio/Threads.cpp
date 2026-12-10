@@ -33,259 +33,128 @@
 #include "WWLib/always.h"
 #include "Threads.h"
 #include "Utils.h"
-#include <process.h>
+#include "WWLib/refcount.h"
 
+#include <chrono>
+#include <cstdlib>
 
-///////////////////////////////////////////////////////////////////////////////////////////
-//	Static member initialization
-///////////////////////////////////////////////////////////////////////////////////////////
-WWAudioThreadsClass::DELAYED_RELEASE_INFO *	WWAudioThreadsClass::m_ReleaseListHead	= nullptr;
-CriticalSectionClass		WWAudioThreadsClass::m_ListMutex;
-HANDLE						WWAudioThreadsClass::m_hDelayedReleaseThread	= (HANDLE)-1;
-HANDLE						WWAudioThreadsClass::m_hDelayedReleaseEvent	= (HANDLE)-1;
-CriticalSectionClass		WWAudioThreadsClass::m_CriticalSection;
-bool							WWAudioThreadsClass::m_IsShuttingDown			= false;
+namespace
+{
+uint32_t WWAudio_Now_Milliseconds()
+{
+    using namespace std::chrono;
+    return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+}
 
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	WWAudioThreadsClass
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-WWAudioThreadsClass::WWAudioThreadsClass ()
+WWAudioThreadsClass::DELAYED_RELEASE_INFO *WWAudioThreadsClass::m_ReleaseListHead = nullptr;
+CriticalSectionClass WWAudioThreadsClass::m_ListMutex;
+std::thread WWAudioThreadsClass::m_DelayedReleaseThread;
+std::mutex WWAudioThreadsClass::m_DelayedReleaseMutex;
+std::condition_variable WWAudioThreadsClass::m_DelayedReleaseCV;
+bool WWAudioThreadsClass::m_DelayedReleaseThreadRunning = false;
+bool WWAudioThreadsClass::m_DelayedReleaseShutdown = false;
+CriticalSectionClass WWAudioThreadsClass::m_CriticalSection;
+std::atomic<bool> WWAudioThreadsClass::m_IsShuttingDown{false};
+
+WWAudioThreadsClass::WWAudioThreadsClass()
 {
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	~WWAudioThreadsClass
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-WWAudioThreadsClass::~WWAudioThreadsClass ()
+WWAudioThreadsClass::~WWAudioThreadsClass()
 {
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	Create_Delayed_Release_Thread
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-HANDLE
-WWAudioThreadsClass::Create_Delayed_Release_Thread (LPVOID param)
+void WWAudioThreadsClass::Create_Delayed_Release_Thread(void *param)
 {
-	//
-	//	If the thread isn't already running, then
-	//
-	if (m_hDelayedReleaseThread == (HANDLE)-1) {
-		m_hDelayedReleaseEvent	= ::CreateEvent (nullptr, FALSE, FALSE, nullptr);
-		m_hDelayedReleaseThread = (HANDLE)::_beginthread (Delayed_Release_Thread_Proc, 0, param);
-	}
-
-	return m_hDelayedReleaseThread;
+    std::lock_guard<std::mutex> lock(m_DelayedReleaseMutex);
+    if (m_DelayedReleaseThreadRunning) {
+        return;
+    }
+    m_DelayedReleaseThreadRunning = true;
+    m_DelayedReleaseShutdown = false;
+    m_DelayedReleaseThread = std::thread(Delayed_Release_Thread_Proc, param);
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	End_Delayed_Release_Thread
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-void
-WWAudioThreadsClass::End_Delayed_Release_Thread (DWORD timeout)
+void WWAudioThreadsClass::End_Delayed_Release_Thread(uint32_t /*timeout*/)
 {
-	m_IsShuttingDown = true;
-
-	//
-	//	If the thread is running, then wait for it to finish
-	//
-	if (m_hDelayedReleaseThread != (HANDLE)-1) {
-		::SetEvent (m_hDelayedReleaseEvent);
-		::WaitForSingleObject (m_hDelayedReleaseThread, timeout);
-
-		m_hDelayedReleaseEvent	= (HANDLE)-1;
-		m_hDelayedReleaseThread	= (HANDLE)-1;
-	}
+    m_IsShuttingDown = true;
+    {
+        std::lock_guard<std::mutex> lock(m_DelayedReleaseMutex);
+        m_DelayedReleaseShutdown = true;
+    }
+    m_DelayedReleaseCV.notify_all();
+    if (m_DelayedReleaseThread.joinable()) {
+        m_DelayedReleaseThread.join();
+    }
+    std::lock_guard<std::mutex> lock(m_DelayedReleaseMutex);
+    m_DelayedReleaseThreadRunning = false;
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	Add_Delayed_Release_Object
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-void
-WWAudioThreadsClass::Add_Delayed_Release_Object
-(
-	RefCountClass *	object,
-	DWORD					delay
-)
+void WWAudioThreadsClass::Add_Delayed_Release_Object(RefCountClass *object, uint32_t delay)
 {
-	if (m_IsShuttingDown) {
-		REF_PTR_RELEASE (object);
-	} else {
-
-		//
-		//	Make sure we have a thread running that will handle
-		// the operation for us.
-		//
-		if (m_hDelayedReleaseThread == (HANDLE)-1) {
-			Create_Delayed_Release_Thread ();
-		}
-
-		//
-		//	Wait for the release thread to finish using the
-		// list pointer
-		//
-		{
-			CriticalSectionClass::LockClass lock(m_ListMutex);
-
-			//
-			//	Create a new delay-information structure and
-			//	add it to our list
-			//
-			DELAYED_RELEASE_INFO *info = W3DNEW DELAYED_RELEASE_INFO;
-			info->object	= object;
-			info->time		= ::GetTickCount () + delay;
-			info->next		= m_ReleaseListHead;
-
-			m_ReleaseListHead = info;
-		}
-	}
+    if (m_IsShuttingDown) {
+        REF_PTR_RELEASE(object);
+        return;
+    }
+    Create_Delayed_Release_Thread();
+    CriticalSectionClass::LockClass lock(m_ListMutex);
+    DELAYED_RELEASE_INFO *info = W3DNEW DELAYED_RELEASE_INFO;
+    info->object = object;
+    info->time = WWAudio_Now_Milliseconds() + delay;
+    info->next = m_ReleaseListHead;
+    m_ReleaseListHead = info;
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	Flush_Delayed_Release_Objects
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-void
-WWAudioThreadsClass::Flush_Delayed_Release_Objects ()
+void WWAudioThreadsClass::Flush_Delayed_Release_Objects()
 {
-	CriticalSectionClass::LockClass lock(m_CriticalSection);
-
-	//
-	//	Loop through all the objects in our delay list, and
-	// free them now.
-	//
-	DELAYED_RELEASE_INFO *info = nullptr;
-	DELAYED_RELEASE_INFO *next = nullptr;
-	for (info = m_ReleaseListHead; info != nullptr; info = next) {
-		next = info->next;
-
-		//
-		//	Free the object
-		//
-		REF_PTR_RELEASE (info->object);
-		SAFE_DELETE (info);
-	}
-
-	m_ReleaseListHead = nullptr;
+    CriticalSectionClass::LockClass lock(m_CriticalSection);
+    DELAYED_RELEASE_INFO *info = m_ReleaseListHead;
+    while (info != nullptr) {
+        DELAYED_RELEASE_INFO *next = info->next;
+        REF_PTR_RELEASE(info->object);
+        SAFE_DELETE(info);
+        info = next;
+    }
+    m_ReleaseListHead = nullptr;
 }
 
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	Delayed_Release_Thread_Proc
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-void __cdecl
-WWAudioThreadsClass::Delayed_Release_Thread_Proc (LPVOID /*param*/)
+void WWAudioThreadsClass::Delayed_Release_Thread_Proc(void * /*param*/)
 {
-	const DWORD base_timeout = 2000;
-	DWORD timeout = base_timeout + rand () % 1000;
+    const uint32_t base_timeout = 2000;
+    uint32_t timeout = base_timeout + rand() % 1000;
 
-	//
-	//	Keep looping forever until we are singalled to quit (or an error occurs)
-	//
-	while (::WaitForSingleObject (m_hDelayedReleaseEvent, timeout) == WAIT_TIMEOUT) {
-
-		{
-			CriticalSectionClass::LockClass lock(m_ListMutex);
-
-			//
-			//	Loop through all the objects in our delay list, and
-			// free any that have expired.
-			//
-			DWORD current_time			= ::GetTickCount ();
-			DELAYED_RELEASE_INFO *curr = nullptr;
-			DELAYED_RELEASE_INFO *prev	= nullptr;
-			DELAYED_RELEASE_INFO *next	= nullptr;
-			for (curr = m_ReleaseListHead; curr != nullptr; curr = next) {
-				next = curr->next;
-
-				//
-				//	If the time has expired, free the object
-				//
-				if (current_time >= curr->time) {
-
-					//
-					//	Unlink the object
-					//
-					if (prev == nullptr) {
-						m_ReleaseListHead = next;
-					} else {
-						prev->next = next;
-					}
-
-					//
-					//	Free the object
-					//
-					REF_PTR_RELEASE (curr->object);
-					SAFE_DELETE (curr);
-
-				} else {
-					prev = curr;
-				}
-			}
-		}
-
-		//
-		//	To avoid 'periodic' releases, randomize our timeout
-		//
-		timeout = base_timeout + rand () % 1000;
-	}
-
-	Flush_Delayed_Release_Objects ();
+    std::unique_lock<std::mutex> lock(m_DelayedReleaseMutex);
+    while (!m_DelayedReleaseShutdown) {
+        m_DelayedReleaseCV.wait_for(lock, std::chrono::milliseconds(timeout));
+        if (m_DelayedReleaseShutdown) {
+            break;
+        }
+        lock.unlock();
+        {
+            CriticalSectionClass::LockClass list_lock(m_ListMutex);
+            const uint32_t current_time = WWAudio_Now_Milliseconds();
+            DELAYED_RELEASE_INFO *curr = m_ReleaseListHead;
+            DELAYED_RELEASE_INFO *prev = nullptr;
+            while (curr != nullptr) {
+                DELAYED_RELEASE_INFO *next = curr->next;
+                if (current_time >= curr->time) {
+                    if (prev == nullptr) {
+                        m_ReleaseListHead = next;
+                    } else {
+                        prev->next = next;
+                    }
+                    REF_PTR_RELEASE(curr->object);
+                    SAFE_DELETE(curr);
+                } else {
+                    prev = curr;
+                }
+                curr = next;
+            }
+        }
+        lock.lock();
+        timeout = base_timeout + rand() % 1000;
+    }
+    lock.unlock();
+    Flush_Delayed_Release_Objects();
 }
-
-/*
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	Begin_Modify_List
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-bool
-WWAudioThreadsClass::Begin_Modify_List ()
-{
-	bool retval = false;
-
-	//
-	//	Wait for up to one second to modify the list object
-	//
-	if (m_ListMutex != nullptr) {
-		retval = (::WaitForSingleObject (m_ListMutex, 1000) == WAIT_OBJECT_0);
-		WWASSERT (retval);
-	}
-
-	return retval;
-}
-
-
-///////////////////////////////////////////////////////////////////////////////////////////
-//
-//	End_Modify_List
-//
-///////////////////////////////////////////////////////////////////////////////////////////
-void
-WWAudioThreadsClass::End_Modify_List ()
-{
-	//
-	//	Release this thread's hold on the mutex object.
-	//
-	if (m_ListMutex != nullptr) {
-		::ReleaseMutex (m_ListMutex);
-	}
-}
-*/
-

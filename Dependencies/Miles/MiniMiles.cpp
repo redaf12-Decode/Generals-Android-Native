@@ -322,7 +322,7 @@ struct Voice
 	int sampleRate;                  // native rate of the decoded data
 	int rateOverride;                // value set through *_playback_rate, 0 = native
 	LONG loopCount;                  // as set by the engine, 0 = endless
-	S32 userData[8];
+	AIL_USER_DATA userData[8];
 
 	bool started;                    // between start and stop
 	volatile LONG ended;             // set by the audio thread when the sound reached its end
@@ -984,10 +984,10 @@ U32 __stdcall AIL_3D_sample_offset(H3DSAMPLE s)
 	return (U32)(frames * 2);
 }
 
-void __stdcall AIL_set_sample_user_data(HSAMPLE s, U32 index, S32 value) { Voice* v = (Voice*)s; if (v && index < 8) v->userData[index] = value; }
-S32 __stdcall AIL_sample_user_data(HSAMPLE s, U32 index) { Voice* v = (Voice*)s; return (v && index < 8) ? v->userData[index] : 0; }
-void __stdcall AIL_set_3D_user_data(H3DPOBJECT o, U32 index, S32 value) { Voice* v = (Voice*)o; if (v && index < 8) v->userData[index] = value; }
-S32 __stdcall AIL_3D_user_data(H3DPOBJECT o, U32 index) { Voice* v = (Voice*)o; return (v && index < 8) ? v->userData[index] : 0; }
+void __stdcall AIL_set_sample_user_data(HSAMPLE s, U32 index, AIL_USER_DATA value) { Voice* v = (Voice*)s; if (v && index < 8) v->userData[index] = value; }
+AIL_USER_DATA __stdcall AIL_sample_user_data(HSAMPLE s, U32 index) { Voice* v = (Voice*)s; return (v && index < 8) ? v->userData[index] : 0; }
+void __stdcall AIL_set_3D_user_data(H3DPOBJECT o, U32 index, AIL_USER_DATA value) { Voice* v = (Voice*)o; if (v && index < 8) v->userData[index] = value; }
+AIL_USER_DATA __stdcall AIL_3D_user_data(H3DPOBJECT o, U32 index) { Voice* v = (Voice*)o; return (v && index < 8) ? v->userData[index] : 0; }
 
 // ---- 3D -----------------------------------------------------------------------------------------
 void __stdcall AIL_set_3D_position(H3DPOBJECT obj, F32 x, F32 y, F32 z)

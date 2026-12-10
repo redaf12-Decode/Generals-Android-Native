@@ -36,7 +36,6 @@
 
 
 #include "WWLib/always.h"
-#include <windows.h>
 #include "WWAudio.h"
 #include "WWDebug/wwdebug.h"
 #include "Utils.h"
@@ -67,7 +66,6 @@
 //	Static member initialization
 ////////////////////////////////////////////////////////////////////////////////////////////////
 WWAudioClass *WWAudioClass::_theInstance = nullptr;
-HANDLE WWAudioClass::_TimerSyncEvent = nullptr;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
@@ -128,7 +126,6 @@ WWAudioClass::WWAudioClass ()
 	  m_EffectsLevel (0),
 	  m_ReverbRoomType (ENVIRONMENT_GENERIC)
 {
-	::InitializeCriticalSection (&MMSLockClass::_MSSLockCriticalSection);
 
 	//
 	// Load the Miles Sound System on runtime instead of importing it into the executable.
@@ -142,7 +139,6 @@ WWAudioClass::WWAudioClass ()
 	//
 	AIL_startup ();
 	_theInstance = this;
-	_TimerSyncEvent = ::CreateEvent (nullptr, TRUE, FALSE, "WWAUDIO_TIMER_SYNC");
 
 	//
 	// Set some default values
@@ -173,10 +169,7 @@ WWAudioClass::~WWAudioClass ()
 	MilesLoader::unload ();
 
 	_theInstance = nullptr;
-	::CloseHandle(_TimerSyncEvent);
-	_TimerSyncEvent = nullptr;
 
-	::DeleteCriticalSection (&MMSLockClass::_MSSLockCriticalSection);
 
 	//
 	//	Free the list of logical "types".
@@ -440,7 +433,7 @@ WWAudioClass::Find_Cached_Buffer (const char *string_id)
 			// Is this the sound buffer we were looking for?
 			//
 			CACHE_ENTRY_STRUCT &info = m_CachedBuffers[hash_index][index];
-			if (::lstrcmpi (info.string_id, string_id) == 0) {
+			if (stricmp (info.string_id, string_id) == 0) {
 				sound_buffer = info.buffer;
 				sound_buffer->Add_Ref ();
 				break;
@@ -1653,7 +1646,7 @@ WWAudioClass::Select_3D_Device (const char *device_name)
 			//
 			//	Is this the device we were looking for?
 			//
-			if (::lstrcmpi (info->name, device_name) == 0) {
+			if (stricmp (info->name, device_name) == 0) {
 				retval = Select_3D_Device (device_name, info->driver);
 				break;
 			}
@@ -2144,9 +2137,6 @@ WWAudioClass::Shutdown ()
 		m_UpdateTimer = -1;
 
 		// Wait for the timer callback function to end
-		::WaitForSingleObject (_TimerSyncEvent, 20000);
-		::CloseHandle (_TimerSyncEvent);
-		_TimerSyncEvent = nullptr;
 	}
 
 	//

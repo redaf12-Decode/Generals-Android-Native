@@ -23,9 +23,21 @@
 //#include "../resource.h"       // main symbols
 
 #include <cstddef>
+#if defined(_WIN32)
 #include <winsock.h>
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include "Utility/string_compat.h"
+#endif
 #include <Utility/stdio_adapter.h>
 
+#include "hresult_compat.h"
 #include "ftpdefs.h"
 
 // FTP server return codes.  See RFC 959

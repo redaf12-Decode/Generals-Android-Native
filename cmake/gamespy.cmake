@@ -8,7 +8,10 @@ FetchContent_Declare(
     gamespy
     GIT_REPOSITORY https://github.com/TheSuperHackers/GamespySDK.git
     GIT_TAG        07e3d15c500415abc281efb74322ab6d9c857eb8
-    PATCH_COMMAND  git apply --ignore-whitespace
+    # Reset the checkout so reconfiguring does not fail on already-applied patches.
+    PATCH_COMMAND  git checkout -- .
+                   COMMAND git clean -fdq
+                   COMMAND git apply --ignore-whitespace
                    "${CMAKE_CURRENT_LIST_DIR}/patches/gamespy-gsi-unix.patch"
                    "${CMAKE_CURRENT_LIST_DIR}/patches/gamespy-strlwr-c-only.patch"
                    "${CMAKE_CURRENT_LIST_DIR}/patches/gamespy-android-thread.patch"
