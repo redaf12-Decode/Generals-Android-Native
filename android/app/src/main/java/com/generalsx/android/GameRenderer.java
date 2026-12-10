@@ -16,4 +16,6 @@ public final class GameRenderer {
     public static native void nativeStop();
 
     public static native void nativeResize(int width, int height);
+
+    public static native int nativeRunEngine(String gamePath);
 }

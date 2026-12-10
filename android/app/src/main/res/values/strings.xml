@@ -45,6 +45,7 @@
     <string name="vulkan_probing">Probing Vulkan…</string>
     <string name="vulkan_reprobe">Re-probe</string>
     <string name="start_vulkan">Start Vulkan renderer</string>
+    <string name="start_engine">Start engine (link test)</string>
     <string name="vulkan_start_failed">Vulkan renderer could not start</string>
     <string name="vulkan_hint">This build links libvulkan.so and creates a VkSurfaceKHR on the Android window. It does not start the game yet.</string>
 </resources>

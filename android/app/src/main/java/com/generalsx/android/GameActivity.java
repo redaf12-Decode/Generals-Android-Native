@@ -13,8 +13,14 @@ import androidx.appcompat.app.AppCompatActivity;
 
 /** Hosts the native Vulkan surface and forwards its lifecycle to JNI. */
 public final class GameActivity extends AppCompatActivity implements SurfaceHolder.Callback {
+    public static final String EXTRA_RUN_ENGINE = "run_engine";
+    public static final String EXTRA_GAME_PATH = "game_path";
+
     private SurfaceView surfaceView;
     private boolean rendererStarted;
+    private boolean runEngine;
+    private String gamePath;
+    private Thread engineThread;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,6 +33,9 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
                         | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+
+        runEngine = getIntent().getBooleanExtra(EXTRA_RUN_ENGINE, false);
+        gamePath = getIntent().getStringExtra(EXTRA_GAME_PATH);
 
         surfaceView = new SurfaceView(this);
         surfaceView.setFocusable(true);
@@ -45,6 +54,11 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
         if (!rendererStarted) {
             Toast.makeText(this, R.string.vulkan_start_failed, Toast.LENGTH_LONG).show();
             finish();
+            return;
+        }
+        if (runEngine && engineThread == null) {
+            engineThread = new Thread(() -> GameRenderer.nativeRunEngine(gamePath), "GeneralsEngine");
+            engineThread.start();
         }
     }
 

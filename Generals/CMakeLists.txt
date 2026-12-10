@@ -13,7 +13,7 @@ add_subdirectory(Code)
 
 # If we are building on windows for windows, try and get the game install path from the registry.
 if("${CMAKE_HOST_SYSTEM}" MATCHES "Windows" AND "${CMAKE_SYSTEM}" MATCHES "Windows")
-    include(${CMAKE_SOURCE_DIR}/cmake/registry.cmake)
+    include(${ZH_ROOT}/cmake/registry.cmake)
 
     # Check the EA App/CD registry path
     fetch_registry_value(

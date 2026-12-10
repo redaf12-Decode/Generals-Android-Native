@@ -16,8 +16,22 @@ target_link_libraries(generalsx_vulkan PRIVATE
     ${ANDROID_LIBRARY}
     ${LOG_LIBRARY})
 
+set(ZH_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../..")
+set(RTS_BUILD_GENERALS OFF CACHE BOOL "" FORCE)
+set(RTS_BUILD_ZEROHOUR ON CACHE BOOL "" FORCE)
+option(GENERALS_LINK_ENGINE "Link the game engine into the app (requires the Android device layer)" OFF)
+
+# The D3D8 compatibility interface is Windows-only; the Android engine does not
+# consume it, but the shared WWVegas target still names it.
+if(NOT TARGET d3d8lib)
+    add_library(d3d8lib INTERFACE)
+endif()
+
+add_subdirectory(${ZH_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/generals_engine)
+
 add_library(generalsx_game SHARED
     game_jni.cpp
+    engine_jni.cpp
     vulkan_renderer.cpp)
 
 target_compile_features(generalsx_game PRIVATE cxx_std_17)
@@ -28,3 +42,9 @@ target_link_libraries(generalsx_game PRIVATE
     ${VULKAN_LIBRARY}
     ${ANDROID_LIBRARY}
     ${LOG_LIBRARY})
+
+if(GENERALS_LINK_ENGINE)
+    target_link_libraries(generalsx_game PRIVATE
+        z_gameengine
+        z_ww3d2)
+endif()

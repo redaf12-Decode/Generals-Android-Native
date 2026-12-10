@@ -20,14 +20,18 @@ endif()
 #    cmake_policy(SET CMP0141 NEW)
 #endif()
 
-set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/")
+if(NOT DEFINED ZH_ROOT)
+    set(ZH_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${ZH_ROOT}/cmake/")
 
 include(FeatureSummary)
 include(CMakeDependentOption)
 
 # We don't support in tree builds, so help people make the right choice.
-if (CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
-    message(FATAL_ERROR "Building in-source is not supported! Create a build dir and remove ${CMAKE_SOURCE_DIR}/CMakeCache.txt")
+if (CMAKE_BINARY_DIR STREQUAL ZH_ROOT)
+    message(FATAL_ERROR "Building in-source is not supported! Create a build dir and remove ${ZH_ROOT}/CMakeCache.txt")
 endif()
 
 # Define VCPKG feature before the project block
