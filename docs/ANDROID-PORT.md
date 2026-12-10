@@ -12,6 +12,11 @@ The result is shown on screen and is covered by host unit tests for the report p
 The game engine is **not** part of the APK yet. Milestone 1 deliberately keeps the native target
 small so the Android build, NDK and Vulkan chain can be verified on their own.
 
+**Milestone 2 (in progress): the engine's core libraries cross-compile for `arm64-v8a`.**
+`core_wwmath`, `core_wwlib`, `core_wwdebug`, `core_wwsaveload` and `core_wwstub` build with the
+NDK toolchain. The D3D8 renderer, `WWDownload` and `WWAudio` still need platform ports; the APK
+continues to ship only the Vulkan probe until those land.
+
 ## Target architecture
 
 ```
@@ -91,24 +96,41 @@ On a device, the screen should report `status: ok`, `surface: created`, and at l
 - Host unit tests for the probe report parser.
 - CI workflow `.github/workflows/android.yml`.
 
-### Phase 2 — Engine cross-compile
+### Phase 2 — Engine cross-compile (in progress)
 
-- Configure the existing CMake tree with the NDK toolchain wrapper.
-- Classify `__linux__` guards: NDK Clang defines `__linux__` for Android, so Linux-only code
-  (inotify, `/proc/self/exe`, fontconfig, X11/Wayland) must not compile on Android.
-- Add `__ANDROID__` branches for executable path, threads, time, and file-system helpers.
-- Produce `libmain.so` / `libgenerals.so` for `arm64-v8a`.
+Configure the existing CMake tree with the NDK toolchain wrapper. The core, non-renderer
+libraries now compile for `arm64-v8a`:
 
-Configuring the existing tree with `android/cmake/android.toolchain.cmake` already succeeds. The
-first compile blockers observed from a `core_wwmath` build are:
+```bash
+cmake -S . -B build-android -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=android/cmake/android.toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Release
+ninja -C build-android core_wwmath core_wwlib core_wwdebug core_wwsaveload core_wwstub
+```
 
-- `Dependencies/Miles/MiniMiles.cpp` includes `<windows.h>` and uses `CRITICAL_SECTION`,
-  `CreateThread`, `Interlocked*`, `Sleep` and `__stdcall`. Android needs a miniaudio/AAudio backend,
-  not a Windows compatibility shim.
-- `Core/Libraries/Source/WWVegas/WWSaveLoad/pointerremap.h` includes `osdep/osdep.h` under `_UNIX`,
-  but that header is not in this tree. Decide whether Android defines `_UNIX` or provide the POSIX
-  shim.
-- CMake's `FindThreads` reports no `pthread` library. Bionic has pthreads inside libc, so verify
+Completed:
+
+- MiniMiles: Win32 `CRITICAL_SECTION`/`CreateThread`/`Interlocked*`/`Sleep` replaced with
+  `std::mutex`/`std::thread`/`__atomic_*`; `mss.h` uses fixed-width types and an empty
+  `__stdcall` on non-x86.
+- Removed the dead `osdep/osdep.h` includes under `_UNIX`.
+- Guarded the D3D8-only `To_D3DMATRIX`/`To_D3DXMATRIX` helpers in WWMath with `_WIN32`.
+- Made the WWLib and profiler precompiled headers platform-aware, and excluded the legacy
+  Windows-only profiler from the Android link closure.
+- Applied the reference GameSpy patches: `GSI_UNIX` instead of `_UNIX`, C-only `strlwr`
+  declarations, and no `pthread_cancel` on bionic. PIC is enabled for the GameSpy targets.
+
+Remaining blockers:
+
+- `WW3D2`/`z_ww3d2`: the D3D8 headers (`d3d8.h`, `d3d8types.h`) include `<windows.h>` and
+  `<objbase.h>`; the renderer calls `Direct3DCreate8`. Android needs the reference's
+  D3D9-shaped POSIX layer plus a native GLES/Vulkan backend, or an equivalent D3D8 backend.
+- `WWDownload`/`z_wwdownload`: `winsock.h` and `sys/timeb.h`; port to POSIX sockets or exclude
+  the online download path on Android.
+- `WWAudio`/`z_wwaudio`: `Threads.h`/`Threads.cpp` use Win32 events and `_beginthread`;
+  `Utils.h` uses `CRITICAL_SECTION`. Port to `std::thread`/`std::condition_variable` and
+  `CriticalSectionClass`, or replace the legacy audio path with the miniaudio manager.
+- `FindThreads` reports no separate `pthread` library; bionic has pthreads in libc, so check
   `CMAKE_HAVE_LIBC_PTHREAD` before depending on `Threads::Threads`.
 
 ### Phase 3 — Platform layer
@@ -120,9 +142,13 @@ first compile blockers observed from a `core_wwmath` build are:
 
 ### Phase 4 — Renderer
 
-- Choose the backend for this codebase: SDL_GPU Vulkan (matches the current x64 Vulkan fork) or a
-  native GLES renderer. The choice is compile-time, not a runtime fallback.
-- Port the Direct3D-shaped front end to the chosen backend and validate on a real device.
+- The fork's `WW3D2` still compiles the D3D8 core. `d3d8.h` pulls in `<windows.h>` and
+  `<objbase.h>`, and `dx8wrapper.cpp` calls `Direct3DCreate8`; neither exists on Android.
+- Two viable paths: (a) port the reference's `PosixD3D9` compatibility headers and GLES backend
+  and adapt the fork's D3D8 calls to that shape, or (b) implement a D3D8-shaped backend over
+  SDL_GPU/Vulkan. The reference's `docs/gles` and
+  `GameEngineDevice/Source/PosixDevice/Render` are the working example.
+- The choice is compile-time, not a runtime fallback.
 
 ### Phase 5 — Packaging
 

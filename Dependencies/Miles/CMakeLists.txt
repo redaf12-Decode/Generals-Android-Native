@@ -28,3 +28,8 @@ target_link_libraries(deps_miles PRIVATE
     deps_precompiled # Gives force included headers. Link early.
     deps_utility
 )
+
+if(ANDROID)
+    # miniaudio's AAudio/OpenSL ES backends.
+    target_link_libraries(deps_miles PRIVATE aaudio OpenSLES log)
+endif()

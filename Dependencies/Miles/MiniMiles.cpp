@@ -32,13 +32,18 @@
 #include "MilesLoader.h"
 #include "mss/mss.h"
 
-#include <windows.h>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cstdio>
-#include <vector>
 #include <list>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+using LONG = int32_t;
 
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -48,6 +53,24 @@
 
 namespace
 {
+
+template <typename T>
+T InterlockedIncrement(volatile T* value)
+{
+        return __atomic_add_fetch(value, T(1), __ATOMIC_SEQ_CST);
+}
+
+template <typename T>
+T InterlockedDecrement(volatile T* value)
+{
+        return __atomic_sub_fetch(value, T(1), __ATOMIC_SEQ_CST);
+}
+
+template <typename T, typename U>
+T InterlockedExchange(volatile T* value, U desired)
+{
+        return __atomic_exchange_n(value, static_cast<T>(desired), __ATOMIC_SEQ_CST);
+}
 
 // ------------------------------------------------------------------------------------------------
 // WAV helpers
@@ -314,11 +337,10 @@ struct Voice
 	float occlusion;
 };
 
-static CRITICAL_SECTION g_lock;
-static bool g_lockInit = false;
+static std::mutex g_lock;
 static ma_engine g_engine;
 static bool g_engineReady = false;
-static HANDLE g_thread = nullptr;
+static std::thread g_thread;
 static volatile LONG g_threadRun = 0;
 static std::list<Voice*> g_voices;      // every voice ever allocated and not yet destroyed
 static Voice* g_listener = nullptr;
@@ -332,8 +354,8 @@ static const char* kProviderName = "Miles Fast 2D Positional Audio";
 
 struct Lock
 {
-	Lock() { EnterCriticalSection(&g_lock); }
-	~Lock() { LeaveCriticalSection(&g_lock); }
+	Lock() { g_lock.lock(); }
+	~Lock() { g_lock.unlock(); }
 };
 
 static Voice* newVoice(VoiceKind kind)
@@ -546,7 +568,7 @@ static void resumeVoice(Voice* v)
 	}
 }
 
-static DWORD WINAPI workerMain(LPVOID)
+static void workerMain()
 {
 	while (g_threadRun)
 	{
@@ -580,9 +602,8 @@ static DWORD WINAPI workerMain(LPVOID)
 				default: break;
 			}
 		}
-		Sleep(10);
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
-	return 0;
 }
 
 static bool readWholeFile(const char* name, std::vector<unsigned char>& out)
@@ -641,24 +662,14 @@ extern "C"
 
 S32 __stdcall AIL_startup(void)
 {
-	if (!g_lockInit)
-	{
-		InitializeCriticalSection(&g_lock);
-		g_lockInit = true;
-	}
 	return 1;
 }
 
 void __stdcall AIL_shutdown(void)
 {
-	if (g_threadRun)
-	{
-		InterlockedExchange(&g_threadRun, 0);
-		WaitForSingleObject(g_thread, 2000);
-		CloseHandle(g_thread);
-		g_thread = nullptr;
-	}
-	if (g_lockInit)
+	InterlockedExchange(&g_threadRun, 0);
+	if (g_thread.joinable())
+		g_thread.join();
 	{
 		Lock l;
 		for (std::list<Voice*>::iterator it = g_voices.begin(); it != g_voices.end(); ++it)
@@ -691,8 +702,11 @@ S32 __stdcall AIL_quick_startup(S32, S32, U32, S32, S32)
 	}
 	g_engineReady = true;
 
-	InterlockedExchange(&g_threadRun, 1);
-	g_thread = CreateThread(nullptr, 0, workerMain, nullptr, 0, nullptr);
+	if (!g_thread.joinable())
+	{
+		InterlockedExchange(&g_threadRun, 1);
+		g_thread = std::thread(workerMain);
+	}
 	return 1;
 }
 

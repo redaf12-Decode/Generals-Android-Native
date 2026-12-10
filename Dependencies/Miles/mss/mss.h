@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <stdint.h>
+
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -60,7 +62,7 @@ typedef HWAVEOUT *LPHWAVEOUT;
 
 #if !defined _MSC_VER
 #if !defined(__stdcall)
-#if defined __has_attribute && __has_attribute(stdcall)
+#if defined(__i386__) || defined(_M_IX86)
 #define __stdcall __attribute__((stdcall))
 #else
 #define __stdcall
@@ -72,8 +74,8 @@ typedef HWAVEOUT *LPHWAVEOUT;
 extern "C" {
 #endif
 
-typedef unsigned long U32;
-typedef long S32;
+typedef uint32_t U32;
+typedef int32_t S32;
 typedef float F32;
 
 /*

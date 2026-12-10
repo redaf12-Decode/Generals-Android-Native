@@ -1194,8 +1194,11 @@ target_include_directories(corei_gameengine_private INTERFACE
 
 target_link_libraries(corei_gameengine_private INTERFACE
     corei_always
-    core_profile_legacy
 )
+
+if(NOT ANDROID)
+    target_link_libraries(corei_gameengine_private INTERFACE core_profile_legacy)
+endif()
 
 # x86-only stack walking; unsupported on 64-bit builds.
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
