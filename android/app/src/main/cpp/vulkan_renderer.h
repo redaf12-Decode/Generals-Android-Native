@@ -4,14 +4,17 @@
 #include <vulkan/vulkan.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 // Minimal Vulkan presentation path for the Android surface.  It owns the
-// instance, device and swapchain and clears the screen every frame; the game
-// renderer will later submit its own command buffers through the same device.
+// instance, device and swapchain, presents solid 2D primitives, and will grow
+// into the game renderer.
 class VulkanRenderer {
 public:
     VulkanRenderer() = default;
@@ -30,8 +33,35 @@ public:
     void AddFillRect(float x, float y, float width, float height, uint32_t argb);
     void AddLine(float x0, float y0, float x1, float y1, float thickness, uint32_t argb);
     void AddOpenRect(float x, float y, float width, float height, float thickness, uint32_t argb);
+    void AddTexturedQuad(const char* key, const uint8_t* rgba, int texWidth, int texHeight,
+                         float u0, float v0, float u1, float v1,
+                         int x, int y, int width, int height, uint32_t argb);
 
 private:
+    struct DrawVertex {
+        float x;
+        float y;
+        float u;
+        float v;
+        float r;
+        float g;
+        float b;
+        float a;
+    };
+
+    struct TexturedDraw {
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        std::vector<DrawVertex> vertices;
+    };
+
+    struct TextureEntry {
+        VkImage image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+        VkSampler sampler = VK_NULL_HANDLE;
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+    };
+
     bool CreateInstance();
     bool CreateSurface();
     bool PickPhysicalDevice();
@@ -43,6 +73,18 @@ private:
     bool CreateCommandPool();
     bool CreateCommandBuffers();
     bool CreateSyncObjects();
+
+    bool CreateDescriptorSetLayout();
+    bool CreateDescriptorPool();
+    bool CreateGraphicsPipeline();
+    void DestroyGraphicsPipeline();
+    bool CreateVertexBuffer(size_t size);
+    void DestroyVertexBuffer();
+    bool EnsureVertexBuffer(size_t size);
+    bool CreateTexture(const std::string& key, const uint8_t* rgba, int width, int height);
+    uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) const;
+    VkCommandBuffer BeginSingleTimeCommands();
+    void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 
     void DestroySwapchain();
     bool RecreateSwapchain();
@@ -72,6 +114,16 @@ private:
     VkCommandPool commandPool_ = VK_NULL_HANDLE;
     std::vector<VkCommandBuffer> commandBuffers_;
 
+    VkDescriptorSetLayout descriptorSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool descriptorPool_ = VK_NULL_HANDLE;
+    VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+
+    VkBuffer vertexBuffer_ = VK_NULL_HANDLE;
+    VkDeviceMemory vertexBufferMemory_ = VK_NULL_HANDLE;
+    void* vertexBufferMapped_ = nullptr;
+    size_t vertexBufferCapacity_ = 0;
+
     VkSemaphore imageAvailable_ = VK_NULL_HANDLE;
     VkSemaphore renderFinished_ = VK_NULL_HANDLE;
     VkFence inFlight_ = VK_NULL_HANDLE;
@@ -90,6 +142,10 @@ private:
 
     std::vector<ClearRect> clearRects_;
     std::mutex clearRectsMutex_;
+    std::vector<TexturedDraw> texturedDraws_;
+    std::mutex texturedMutex_;
+    std::unordered_map<std::string, TextureEntry> textures_;
+    std::mutex deviceMutex_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> framebufferResized_{false};

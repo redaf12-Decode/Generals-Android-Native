@@ -9,6 +9,14 @@
 #include "GameClient/Display.h"
 #include "StdDevice/Common/StdLocalFileSystem.h"
 #include "StdDevice/Common/StdBIGFileSystem.h"
+#include "Common/FileSystem.h"
+#include "Common/file.h"
+#include "GameClient/Image.h"
+#include "stb_image.h"
+
+#include <map>
+#include <string>
+#include <vector>
 
 #if defined(__ANDROID__)
 extern "C" bool AndroidVulkanDisplayIsReady();
@@ -17,6 +25,9 @@ extern "C" void AndroidVulkanDisplayFrame();
 extern "C" void AndroidVulkanDrawFillRect(int x, int y, int width, int height, unsigned int argb);
 extern "C" void AndroidVulkanDrawLine(int x0, int y0, int x1, int y1, float thickness, unsigned int argb);
 extern "C" void AndroidVulkanDrawOpenRect(int x, int y, int width, int height, float thickness, unsigned int argb);
+extern "C" void AndroidVulkanDrawImage(const char* key, const unsigned char* rgba, int texWidth, int texHeight,
+                                       float u0, float v0, float u1, float v1,
+                                       int x, int y, int width, int height, unsigned int argb);
 
 class VulkanDisplay : public Display
 {
@@ -76,7 +87,65 @@ public:
         const Int filled = width * std::max(0, std::min(percent, 100)) / 100;
         AndroidVulkanDrawFillRect(x + filled, y, width - filled, height, color);
     }
-    void drawImage(const Image*, Int, Int, Int, Int, Color, DrawImageMode) override {}
+    void drawImage(const Image* image, Int startX, Int startY, Int endX, Int endY,
+                   Color color, DrawImageMode) override
+    {
+        if (image == nullptr || TheFileSystem == nullptr) {
+            return;
+        }
+        if ((image->getStatus() & IMAGE_STATUS_RAW_TEXTURE) != 0) {
+            return;
+        }
+        const Region2D* uv = image->getUV();
+        const char* filename = image->getFilename().str();
+        if (uv == nullptr || filename == nullptr || filename[0] == '\0') {
+            return;
+        }
+
+        struct CachedImage {
+            int width = 0;
+            int height = 0;
+            std::vector<unsigned char> pixels;
+        };
+        static std::map<std::string, CachedImage> cache;
+
+        auto found = cache.find(filename);
+        if (found == cache.end()) {
+            File* file = TheFileSystem->openFile(filename, File::READ);
+            if (file == nullptr) {
+                return;
+            }
+            const Int size = file->size();
+            if (size <= 0) {
+                file->close();
+                return;
+            }
+            std::vector<unsigned char> data(static_cast<size_t>(size));
+            const Int read = file->read(data.data(), size);
+            file->close();
+            if (read != size) {
+                return;
+            }
+
+            int width = 0;
+            int height = 0;
+            int channels = 0;
+            unsigned char* pixels = stbi_load_from_memory(data.data(), size, &width, &height, &channels, 4);
+            if (pixels == nullptr) {
+                return;
+            }
+            CachedImage cached;
+            cached.width = width;
+            cached.height = height;
+            cached.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * 4);
+            stbi_image_free(pixels);
+            found = cache.emplace(filename, std::move(cached)).first;
+        }
+
+        AndroidVulkanDrawImage(filename, found->second.pixels.data(), found->second.width,
+                               found->second.height, uv->lo.x, uv->lo.y, uv->hi.x, uv->hi.y,
+                               startX, startY, endX, endY, color);
+    }
     void drawScaledVideoBuffer(VideoBuffer*, VideoStreamInterface*) override {}
     void drawVideoBuffer(VideoBuffer*, Int, Int, Int, Int) override {}
     void setShroudLevel(Int, Int, CellShroudStatus) override {}

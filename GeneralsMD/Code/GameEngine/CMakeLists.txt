@@ -1181,6 +1181,7 @@ target_precompile_headers(z_gameengine PRIVATE
 
 target_include_directories(z_gameengine PRIVATE
     ${ZH_ROOT}/Core/GameEngineDevice/Include
+    ${ZH_ROOT}/android/app/src/main/cpp/third_party
 )
 
 target_sources(z_gameengine PRIVATE
@@ -1189,4 +1190,5 @@ target_sources(z_gameengine PRIVATE
     ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFile.cpp
     ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFileSystem.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidGameEngine.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidImageLoader.cpp
 )

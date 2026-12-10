@@ -89,6 +89,16 @@ extern "C" void AndroidVulkanDrawOpenRect(int x, int y, int width, int height, f
     }
 }
 
+extern "C" void AndroidVulkanDrawImage(const char* key, const unsigned char* rgba, int texWidth, int texHeight,
+                                       float u0, float v0, float u1, float v1,
+                                       int x, int y, int width, int height, unsigned int argb) {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->AddTexturedQuad(key, rgba, texWidth, texHeight, u0, v0, u1, v1,
+                                   x, y, width, height, argb);
+    }
+}
+
 extern "C" void AndroidVulkanDisplayFrame() {
     // The VulkanRenderer presentation thread owns the swapchain; the engine
     // frame hook is the place where scene command buffers will be submitted.

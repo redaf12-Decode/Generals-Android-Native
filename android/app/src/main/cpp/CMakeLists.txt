@@ -32,7 +32,8 @@ add_subdirectory(${ZH_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/generals_engine)
 add_library(generalsx_game SHARED
     game_jni.cpp
     engine_jni.cpp
-    vulkan_renderer.cpp)
+    vulkan_renderer.cpp
+    vulkan_texture_pipeline.cpp)
 
 target_compile_features(generalsx_game PRIVATE cxx_std_17)
 target_compile_definitions(generalsx_game PRIVATE VK_USE_PLATFORM_ANDROID_KHR=1)
