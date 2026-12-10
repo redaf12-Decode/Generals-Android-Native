@@ -1180,9 +1180,11 @@ else()
 endif()
 
 
+list(APPEND GAMEENGINE_SRC
+    Source/GameClient/Shockwave.cpp
+)
 if(NOT ANDROID)
     list(APPEND GAMEENGINE_SRC
-        Source/GameClient/Shockwave.cpp
         Source/GameClient/GUI/IMEManager.cpp
         Source/GameNetwork/WOLBrowser/WebBrowser.cpp
     )

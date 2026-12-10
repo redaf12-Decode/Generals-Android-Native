@@ -6,6 +6,10 @@ namespace {
 constexpr const char* kTag = "GeneralsXEngine";
 }
 
+extern int GameMain();
+class GameEngine;
+extern GameEngine* CreateGameEngine();
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jstring gamePath) {
     if (gamePath != nullptr) {
@@ -18,10 +22,12 @@ Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jst
         }
     }
 
-    // GameMain() pulls the device factory and the WW3D2 renderer, neither of
-    // which is implemented for Android yet.  Keep the JNI surface stable until
-    // the Vulkan device layer replaces this gate.
-    __android_log_print(ANDROID_LOG_WARN, kTag,
-                        "Android engine device layer is not implemented yet");
-    return -1;
+    if (CreateGameEngine() == nullptr) {
+        __android_log_print(ANDROID_LOG_WARN, kTag,
+                            "Android CreateGameEngine is not implemented yet");
+        return -1;
+    }
+
+    __android_log_print(ANDROID_LOG_INFO, kTag, "GameMain starting");
+    return GameMain();
 }
