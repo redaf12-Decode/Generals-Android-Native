@@ -48,7 +48,7 @@ libmain.so / libgenerals.so (engine, cross-compiled with the NDK)
 | compileSdk / targetSdk | 35 | |
 | minSdk | 26 | Vulkan 1.0 floor; Android 8.0 |
 | NDK | 27.2.12479018 (r27c) | Vulkan headers 1.3.275 |
-| CMake | 3.22.1 | SDK-provided, used by AGP |
+| CMake | 3.31.6 | SDK-provided, pinned by `build.gradle.kts` |
 | ABIs | `arm64-v8a`, `x86_64` | `arm64-v8a` is the device target |
 
 The engine toolchain wrapper is `android/cmake/android.toolchain.cmake`. It resolves the NDK from
