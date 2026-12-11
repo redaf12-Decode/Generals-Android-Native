@@ -39,7 +39,8 @@ bool VulkanRenderer::Initialize(ANativeWindow* window) {
         !CreateSwapchain() || !CreateImageViews() || !CreateDepthResources() ||
         !CreateRenderPass() || !CreateFramebuffers() || !CreateCommandPool() ||
         !CreateCommandBuffers() || !CreateSyncObjects() || !CreateDescriptorSetLayout() ||
-        !CreateDescriptorPool() || !CreateGraphicsPipeline() || !CreateScenePipeline() ||
+        !CreateDescriptorPool() || !CreateDemoTerrainTexture() || !CreateGraphicsPipeline() ||
+        !CreateScenePipeline() || !CreateSceneTexturedPipeline() ||
         !CreateVertexBuffer(1024 * 1024) || !EnsureSceneVertexBuffer(1024 * 1024)) {
         Shutdown();
         return false;
@@ -94,6 +95,7 @@ void VulkanRenderer::Shutdown() {
     textures_.clear();
     DestroyGraphicsPipeline();
     DestroyScenePipeline();
+    DestroySceneTexturedPipeline();
     if (descriptorPool_ != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
         descriptorPool_ = VK_NULL_HANDLE;
@@ -587,6 +589,8 @@ void VulkanRenderer::DestroySwapchain() {
 bool VulkanRenderer::RecreateSwapchain() {
     vkDeviceWaitIdle(device_);
     DestroyGraphicsPipeline();
+    DestroyScenePipeline();
+    DestroySceneTexturedPipeline();
     DestroySwapchain();
     if (renderPass_ != VK_NULL_HANDLE) {
         vkDestroyRenderPass(device_, renderPass_, nullptr);
@@ -595,7 +599,8 @@ bool VulkanRenderer::RecreateSwapchain() {
 
     if (!CreateSwapchain() || !CreateImageViews() || !CreateDepthResources() ||
         !CreateRenderPass() || !CreateFramebuffers() || !CreateCommandBuffers() ||
-        !CreateGraphicsPipeline() || !CreateScenePipeline()) {
+        !CreateGraphicsPipeline() || !CreateScenePipeline() ||
+        !CreateSceneTexturedPipeline()) {
         return false;
     }
     return true;
@@ -698,8 +703,13 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
         std::lock_guard<std::mutex> lock(sceneMutex_);
         scenes.swap(sceneDraws_);
     }
+    std::vector<SceneTexturedDraw> texturedScenes;
+    {
+        std::lock_guard<std::mutex> lock(sceneTexturedMutex_);
+        texturedScenes.swap(sceneTexturedDraws_);
+    }
     if (sceneDemoEnabled_) {
-        AppendSceneDemo(scenes);
+        AppendSceneDemo(scenes, texturedScenes);
     }
     if (!scenes.empty() && scenePipeline_ != VK_NULL_HANDLE) {
         size_t totalVertices = 0;
@@ -735,6 +745,49 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
                                    0, sizeof(scenes[i].mvp), scenes[i].mvp);
                 vkCmdDraw(commandBuffer, static_cast<uint32_t>(scenes[i].vertices.size()), 1,
                           firstVertices[i], 0);
+            }
+        }
+    }
+
+    if (!texturedScenes.empty() && sceneTexturedPipeline_ != VK_NULL_HANDLE) {
+        size_t totalVertices = 0;
+        for (const SceneTexturedDraw& scene : texturedScenes) {
+            totalVertices += scene.vertices.size();
+        }
+        if (EnsureSceneVertexBuffer(totalVertices * sizeof(SceneTexturedVertex))) {
+            auto* destination = static_cast<SceneTexturedVertex*>(sceneVertexBufferMapped_);
+            std::vector<uint32_t> firstVertices;
+            firstVertices.reserve(texturedScenes.size());
+            uint32_t cursor = 0;
+            for (const SceneTexturedDraw& scene : texturedScenes) {
+                std::memcpy(destination + cursor, scene.vertices.data(),
+                            scene.vertices.size() * sizeof(SceneTexturedVertex));
+                firstVertices.push_back(cursor);
+                cursor += static_cast<uint32_t>(scene.vertices.size());
+            }
+
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              sceneTexturedPipeline_);
+            VkViewport viewport{};
+            viewport.width = static_cast<float>(swapchainExtent_.width);
+            viewport.height = static_cast<float>(swapchainExtent_.height);
+            viewport.minDepth = 0.0f;
+            viewport.maxDepth = 1.0f;
+            vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+            VkRect2D scissor{{0, 0}, swapchainExtent_};
+            vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+
+            VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(commandBuffer, 0, 1, &sceneVertexBuffer_, &offset);
+            for (size_t i = 0; i < texturedScenes.size(); ++i) {
+                vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                        sceneTexturedPipelineLayout_, 0, 1,
+                                        &texturedScenes[i].descriptorSet, 0, nullptr);
+                vkCmdPushConstants(commandBuffer, sceneTexturedPipelineLayout_,
+                                   VK_SHADER_STAGE_VERTEX_BIT, 0,
+                                   sizeof(texturedScenes[i].mvp), texturedScenes[i].mvp);
+                vkCmdDraw(commandBuffer, static_cast<uint32_t>(texturedScenes[i].vertices.size()),
+                          1, firstVertices[i], 0);
             }
         }
     }

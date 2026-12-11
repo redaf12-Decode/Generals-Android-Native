@@ -13,6 +13,11 @@ The build defines `ZH_RENDERER_VULKAN_ONLY=1` and `ANDROID_RENDERER_BACKEND=VULK
 
 ## Current state
 
+- The app renderer now has a textured 3D scene path: `scene3d_tex.vert` /
+  `scene3d_tex.frag`, a per-draw descriptor set, alpha blending and a 64x64
+  procedural checker texture for the terrain demo.
+- The engine-off APK no longer references `GameMain`, `CreateGameEngine` or
+  `AndroidInputPushTouch`; the CI build and the engine-linked build are both green.
 - `Core/Libraries/Source/WWVegas/WW3D2` is the D3D8 renderer (`dx8wrapper.cpp`,
   `Direct3DCreate8`, `IDirect3DDevice8`).
 - `IRenderBackend` / `DX8Backend` only abstract initialization, begin/end scene, clear,

@@ -1,5 +1,6 @@
 #include "vulkan_renderer.h"
 #include "vulkan_scene_shaders.h"
+#include "vulkan_scene_texture_shaders.h"
 
 #include <android/log.h>
 
@@ -309,11 +310,18 @@ void VulkanRenderer::SetSceneDemo(bool enabled) {
     sceneDemoEnabled_ = enabled;
 }
 
-void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes) {
+void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes,
+                                     std::vector<SceneTexturedDraw>& texturedScenes) {
+    (void)scenes;
     SceneCamera camera;
     {
         std::lock_guard<std::mutex> lock(sceneCameraMutex_);
         camera = sceneCamera_;
+    }
+
+    auto texture = textures_.find("terrain_demo");
+    if (texture == textures_.end()) {
+        return;
     }
 
     float view[16];
@@ -329,8 +337,9 @@ void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes) {
     MakePerspective(camera.fovRadians, aspect, camera.nearZ, camera.farZ, projection);
     Multiply(projection, view, mvp);
 
-    SceneDraw draw;
+    SceneTexturedDraw draw;
     std::memcpy(draw.mvp, mvp, sizeof(draw.mvp));
+    draw.descriptorSet = texture->second.descriptorSet;
     constexpr int kCells = 28;
     constexpr float kSpacing = 1.0f;
     const float origin = -0.5f * (kCells - 1) * kSpacing;
@@ -341,32 +350,26 @@ void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes) {
         const float z = origin + zIndex * kSpacing;
         return std::sin(x * 0.35f) * std::cos(z * 0.35f) * 2.2f;
     };
-    auto color = [](float y) {
-        const float t = std::clamp((y + 2.2f) / 4.4f, 0.0f, 1.0f);
-        return SceneVertex{0.0f, 0.0f, 0.0f,
-                           0.18f + 0.32f * t, 0.55f + 0.25f * (1.0f - t),
-                           0.18f, 1.0f};
+    auto vertex = [&](int xIndex, int zIndex) {
+        SceneTexturedVertex value{};
+        value.x = origin + xIndex * kSpacing;
+        value.z = origin + zIndex * kSpacing;
+        value.y = height(xIndex, zIndex);
+        value.u = static_cast<float>(xIndex) / static_cast<float>(kCells - 1);
+        value.v = static_cast<float>(zIndex) / static_cast<float>(kCells - 1);
+        value.r = 1.0f;
+        value.g = 1.0f;
+        value.b = 1.0f;
+        value.a = 1.0f;
+        return value;
     };
 
     for (int zIndex = 0; zIndex < kCells - 1; ++zIndex) {
         for (int xIndex = 0; xIndex < kCells - 1; ++xIndex) {
-            const float x0 = origin + xIndex * kSpacing;
-            const float x1 = x0 + kSpacing;
-            const float z0 = origin + zIndex * kSpacing;
-            const float z1 = z0 + kSpacing;
-            const float y00 = height(xIndex, zIndex);
-            const float y10 = height(xIndex + 1, zIndex);
-            const float y01 = height(xIndex, zIndex + 1);
-            const float y11 = height(xIndex + 1, zIndex + 1);
-
-            SceneVertex v00 = color(y00);
-            v00.x = x0; v00.y = y00; v00.z = z0;
-            SceneVertex v10 = color(y10);
-            v10.x = x1; v10.y = y10; v10.z = z0;
-            SceneVertex v01 = color(y01);
-            v01.x = x0; v01.y = y01; v01.z = z1;
-            SceneVertex v11 = color(y11);
-            v11.x = x1; v11.y = y11; v11.z = z1;
+            const SceneTexturedVertex v00 = vertex(xIndex, zIndex);
+            const SceneTexturedVertex v10 = vertex(xIndex + 1, zIndex);
+            const SceneTexturedVertex v01 = vertex(xIndex, zIndex + 1);
+            const SceneTexturedVertex v11 = vertex(xIndex + 1, zIndex + 1);
 
             draw.vertices.push_back(v00);
             draw.vertices.push_back(v10);
@@ -376,7 +379,7 @@ void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes) {
             draw.vertices.push_back(v01);
         }
     }
-    scenes.push_back(std::move(draw));
+    texturedScenes.push_back(std::move(draw));
 }
 
 void VulkanRenderer::AddSceneTestTriangle() {
@@ -392,4 +395,203 @@ void VulkanRenderer::AddSceneTestTriangle() {
         {0.0f, 0.7f, 0.5f, 0.2f, 0.2f, 1.0f, 1.0f},
     };
     AddSceneMesh(mvp, vertices, sizeof(vertices) / sizeof(vertices[0]));
+}
+
+bool VulkanRenderer::CreateSceneTexturedPipeline() {
+    VkShaderModule vertexModule = VK_NULL_HANDLE;
+    VkShaderModule fragmentModule = VK_NULL_HANDLE;
+
+    VkShaderModuleCreateInfo shaderInfo{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    shaderInfo.codeSize = sizeof(kScene3DTexturedVertSpv);
+    shaderInfo.pCode = kScene3DTexturedVertSpv;
+    if (vkCreateShaderModule(device_, &shaderInfo, nullptr, &vertexModule) != VK_SUCCESS) {
+        LogInfo("Failed to create textured scene vertex shader module");
+        return false;
+    }
+    shaderInfo.codeSize = sizeof(kScene3DTexturedFragSpv);
+    shaderInfo.pCode = kScene3DTexturedFragSpv;
+    if (vkCreateShaderModule(device_, &shaderInfo, nullptr, &fragmentModule) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, vertexModule, nullptr);
+        LogInfo("Failed to create textured scene fragment shader module");
+        return false;
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vertexModule;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = fragmentModule;
+    stages[1].pName = "main";
+
+    VkVertexInputBindingDescription binding{};
+    binding.binding = 0;
+    binding.stride = sizeof(SceneTexturedVertex);
+    binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+    VkVertexInputAttributeDescription attributes[3]{};
+    attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT,
+                     static_cast<uint32_t>(offsetof(SceneTexturedVertex, x))};
+    attributes[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT,
+                     static_cast<uint32_t>(offsetof(SceneTexturedVertex, u))};
+    attributes[2] = {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT,
+                     static_cast<uint32_t>(offsetof(SceneTexturedVertex, r))};
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertexInput.vertexBindingDescriptionCount = 1;
+    vertexInput.pVertexBindingDescriptions = &binding;
+    vertexInput.vertexAttributeDescriptionCount = 3;
+    vertexInput.pVertexAttributeDescriptions = attributes;
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    raster.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depthStencil.depthTestEnable = VK_TRUE;
+    depthStencil.depthWriteEnable = VK_TRUE;
+    depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    depthStencil.depthBoundsTestEnable = VK_FALSE;
+    depthStencil.stencilTestEnable = VK_FALSE;
+
+    VkPipelineColorBlendAttachmentState blendAttachment{};
+    blendAttachment.blendEnable = VK_TRUE;
+    blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+    blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+    blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                     VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+
+    VkPipelineColorBlendStateCreateInfo colorBlend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    colorBlend.attachmentCount = 1;
+    colorBlend.pAttachments = &blendAttachment;
+
+    VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamicStates;
+
+    VkPushConstantRange pushRange{};
+    pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushRange.offset = 0;
+    pushRange.size = 16 * sizeof(float);
+
+    VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pSetLayouts = &descriptorSetLayout_;
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &pushRange;
+    if (vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &sceneTexturedPipelineLayout_) != VK_SUCCESS) {
+        vkDestroyShaderModule(device_, fragmentModule, nullptr);
+        vkDestroyShaderModule(device_, vertexModule, nullptr);
+        LogInfo("Failed to create textured scene pipeline layout");
+        return false;
+    }
+
+    VkGraphicsPipelineCreateInfo pipelineInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipelineInfo.stageCount = 2;
+    pipelineInfo.pStages = stages;
+    pipelineInfo.pVertexInputState = &vertexInput;
+    pipelineInfo.pInputAssemblyState = &inputAssembly;
+    pipelineInfo.pViewportState = &viewportState;
+    pipelineInfo.pRasterizationState = &raster;
+    pipelineInfo.pMultisampleState = &multisample;
+    pipelineInfo.pDepthStencilState = &depthStencil;
+    pipelineInfo.pColorBlendState = &colorBlend;
+    pipelineInfo.pDynamicState = &dynamic;
+    pipelineInfo.layout = sceneTexturedPipelineLayout_;
+    pipelineInfo.renderPass = renderPass_;
+    pipelineInfo.subpass = 0;
+
+    const VkResult result = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo,
+                                                     nullptr, &sceneTexturedPipeline_);
+    vkDestroyShaderModule(device_, fragmentModule, nullptr);
+    vkDestroyShaderModule(device_, vertexModule, nullptr);
+    if (result != VK_SUCCESS) {
+        LogError("vkCreateGraphicsPipelines(scene textured) failed", result);
+        return false;
+    }
+    return true;
+}
+
+void VulkanRenderer::DestroySceneTexturedPipeline() {
+    if (sceneTexturedPipeline_ != VK_NULL_HANDLE) {
+        vkDestroyPipeline(device_, sceneTexturedPipeline_, nullptr);
+        sceneTexturedPipeline_ = VK_NULL_HANDLE;
+    }
+    if (sceneTexturedPipelineLayout_ != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(device_, sceneTexturedPipelineLayout_, nullptr);
+        sceneTexturedPipelineLayout_ = VK_NULL_HANDLE;
+    }
+}
+
+VkDescriptorSet VulkanRenderer::EnsureTexture(const std::string& key, const uint8_t* rgba,
+                                              int width, int height) {
+    auto found = textures_.find(key);
+    if (found != textures_.end()) {
+        return found->second.descriptorSet;
+    }
+    if (!CreateTexture(key, rgba, width, height)) {
+        return VK_NULL_HANDLE;
+    }
+    found = textures_.find(key);
+    return found == textures_.end() ? VK_NULL_HANDLE : found->second.descriptorSet;
+}
+
+bool VulkanRenderer::CreateDemoTerrainTexture() {
+    constexpr int kSize = 64;
+    std::vector<uint8_t> pixels(static_cast<size_t>(kSize) * kSize * 4);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const bool light = (((x / 8) + (y / 8)) & 1) != 0;
+            const int noise = ((x * 13 + y * 7) % 11) - 5;
+            const int baseR = light ? 78 : 54;
+            const int baseG = light ? 126 : 94;
+            const int baseB = light ? 58 : 42;
+            const size_t index = (static_cast<size_t>(y) * kSize + x) * 4;
+            pixels[index + 0] = static_cast<uint8_t>(std::clamp(baseR + noise, 0, 255));
+            pixels[index + 1] = static_cast<uint8_t>(std::clamp(baseG + noise, 0, 255));
+            pixels[index + 2] = static_cast<uint8_t>(std::clamp(baseB + noise, 0, 255));
+            pixels[index + 3] = 255;
+        }
+    }
+    return EnsureTexture("terrain_demo", pixels.data(), kSize, kSize) != VK_NULL_HANDLE;
+}
+
+void VulkanRenderer::AddSceneTexturedMesh(const float mvp[16],
+                                          const SceneTexturedVertex* vertices,
+                                          size_t vertexCount, const char* textureKey,
+                                          const uint8_t* rgba, int texWidth, int texHeight) {
+    if (mvp == nullptr || vertices == nullptr || vertexCount == 0 || textureKey == nullptr) {
+        return;
+    }
+    const VkDescriptorSet descriptorSet = EnsureTexture(textureKey, rgba, texWidth, texHeight);
+    if (descriptorSet == VK_NULL_HANDLE) {
+        return;
+    }
+    SceneTexturedDraw draw;
+    std::memcpy(draw.mvp, mvp, sizeof(draw.mvp));
+    draw.descriptorSet = descriptorSet;
+    draw.vertices.assign(vertices, vertices + vertexCount);
+    std::lock_guard<std::mutex> lock(sceneTexturedMutex_);
+    if (sceneTexturedDraws_.size() < 4096) {
+        sceneTexturedDraws_.push_back(std::move(draw));
+    }
 }

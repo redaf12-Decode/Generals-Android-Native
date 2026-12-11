@@ -46,7 +46,21 @@ public:
         float b;
         float a;
     };
+    struct SceneTexturedVertex {
+        float x;
+        float y;
+        float z;
+        float u;
+        float v;
+        float r;
+        float g;
+        float b;
+        float a;
+    };
     void AddSceneMesh(const float mvp[16], const SceneVertex* vertices, size_t vertexCount);
+    void AddSceneTexturedMesh(const float mvp[16], const SceneTexturedVertex* vertices,
+                              size_t vertexCount, const char* textureKey,
+                              const uint8_t* rgba, int texWidth, int texHeight);
     void AddSceneTestTriangle();
     void SetSceneCamera(const float eye[3], const float target[3], const float up[3],
                         float fovRadians, float nearZ, float farZ);
@@ -54,7 +68,9 @@ public:
 
 private:
     struct SceneDraw;
-    void AppendSceneDemo(std::vector<SceneDraw>& scenes);
+    struct SceneTexturedDraw;
+    void AppendSceneDemo(std::vector<SceneDraw>& scenes,
+                         std::vector<SceneTexturedDraw>& texturedScenes);
     struct DrawVertex {
         float x;
         float y;
@@ -74,6 +90,12 @@ private:
     struct SceneDraw {
         float mvp[16] = {};
         std::vector<SceneVertex> vertices;
+    };
+
+    struct SceneTexturedDraw {
+        float mvp[16] = {};
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        std::vector<SceneTexturedVertex> vertices;
     };
 
     struct TextureEntry {
@@ -104,6 +126,11 @@ private:
     void DestroyGraphicsPipeline();
     bool CreateScenePipeline();
     void DestroyScenePipeline();
+    bool CreateSceneTexturedPipeline();
+    void DestroySceneTexturedPipeline();
+    VkDescriptorSet EnsureTexture(const std::string& key, const uint8_t* rgba,
+                                  int width, int height);
+    bool CreateDemoTerrainTexture();
     bool CreateVertexBuffer(size_t size);
     void DestroyVertexBuffer();
     bool EnsureVertexBuffer(size_t size);
@@ -154,6 +181,8 @@ private:
 
     VkPipelineLayout scenePipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline scenePipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout sceneTexturedPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline sceneTexturedPipeline_ = VK_NULL_HANDLE;
 
     VkBuffer vertexBuffer_ = VK_NULL_HANDLE;
     VkDeviceMemory vertexBufferMemory_ = VK_NULL_HANDLE;
@@ -187,6 +216,8 @@ private:
     std::mutex texturedMutex_;
     std::vector<SceneDraw> sceneDraws_;
     std::mutex sceneMutex_;
+    std::vector<SceneTexturedDraw> sceneTexturedDraws_;
+    std::mutex sceneTexturedMutex_;
 
     struct SceneCamera {
         float eye[3] = {0.0f, 8.0f, 18.0f};
