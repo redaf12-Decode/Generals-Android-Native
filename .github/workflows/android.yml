@@ -37,6 +37,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The SDK no longer ships the legacy "tools" package; only install
+          # platform-tools here and let the explicit sdkmanager step below
+          # install the pinned build tools, NDK and CMake.
+          packages: 'platform-tools'
 
       - name: Install SDK packages
         run: |
