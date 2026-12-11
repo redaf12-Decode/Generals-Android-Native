@@ -16,6 +16,7 @@
 #include "Common/file.h"
 #include "GameClient/Image.h"
 #include "AndroidInput.h"
+#include "AndroidFont.h"
 #include "stb_image.h"
 #include "font8x8_basic.h"
 
@@ -269,6 +270,16 @@ static void AndroidDefaultWindowDraw(GameWindow* window, WinInstanceData*) {
     TheDisplay->drawFillRect(x, y, width, height, 0xC0202020);
     TheDisplay->drawOpenRect(x, y, width, height, 1.0f, 0xFFFFFFFF);
     const UnicodeString text = window->winGetText();
+    if (TheDisplayStringManager != nullptr && TheFontLibrary != nullptr) {
+        DisplayString* string = TheDisplayStringManager->newDisplayString();
+        if (string != nullptr) {
+            string->setFont(TheFontLibrary->getFont("Arial", 16, FALSE));
+            string->setText(text);
+            string->draw(x + 4, y + 4, window->winGetEnabledTextColor(), 0);
+            TheDisplayStringManager->freeDisplayString(string);
+            return;
+        }
+    }
     AndroidDrawText(text.str(), x + 4, y + 4, window->winGetEnabledTextColor(), 1);
 }
 
@@ -348,8 +359,8 @@ public:
     Display* createGameDisplay() override { return NEW VulkanDisplay; }
     InGameUI* createInGameUI() override { return nullptr; }
     GameWindowManager* createWindowManager() override { return NEW AndroidGameWindowManager; }
-    FontLibrary* createFontLibrary() override { return nullptr; }
-    DisplayStringManager* createDisplayStringManager() override { return nullptr; }
+    FontLibrary* createFontLibrary() override { return NEW AndroidFontLibrary; }
+    DisplayStringManager* createDisplayStringManager() override { return NEW AndroidDisplayStringManager; }
     VideoPlayerInterface* createVideoPlayer() override { return nullptr; }
     TerrainVisual* createTerrainVisual() override { return nullptr; }
     Keyboard* createKeyboard() override { return NEW AndroidKeyboard; }

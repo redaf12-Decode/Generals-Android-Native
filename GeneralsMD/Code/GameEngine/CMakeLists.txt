@@ -1190,6 +1190,8 @@ target_sources(z_gameengine PRIVATE
     ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFile.cpp
     ${ZH_ROOT}/Core/GameEngineDevice/Source/StdDevice/Common/StdBIGFileSystem.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidGameEngine.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidFont.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidFont.h
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidImageLoader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Common/System/AndroidInput.cpp
 )
