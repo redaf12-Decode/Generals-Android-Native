@@ -135,7 +135,11 @@ extern "C" void AndroidVulkanSetSceneDemo(int enabled) {
     }
 }
 
+#ifdef GENERALS_LINK_ENGINE
 extern "C" void AndroidInputPushTouch(int action, float x, float y, int pointerId, uint32_t time);
+#else
+extern "C" void AndroidInputPushTouch(int, float, float, int, uint32_t) {}
+#endif
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_generalsx_android_GameRenderer_nativeSceneTest(JNIEnv*, jclass) {

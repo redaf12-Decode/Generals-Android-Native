@@ -6,9 +6,11 @@ namespace {
 constexpr const char* kTag = "GeneralsXEngine";
 }
 
+#ifdef GENERALS_LINK_ENGINE
 extern int GameMain();
 class GameEngine;
 extern GameEngine* CreateGameEngine();
+#endif
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jstring gamePath) {
@@ -22,6 +24,11 @@ Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jst
         }
     }
 
+#ifndef GENERALS_LINK_ENGINE
+    __android_log_print(ANDROID_LOG_WARN, kTag,
+                        "Engine not linked; rebuild with -PgeneralsLinkEngine=ON");
+    return -1;
+#else
     if (access("Data/INI/Default/GameData.ini", R_OK) != 0) {
         __android_log_print(ANDROID_LOG_WARN, kTag,
                             "Game assets not found at Data/INI/Default/GameData.ini; engine is linked but not started");
@@ -36,4 +43,5 @@ Java_com_generalsx_android_GameRenderer_nativeRunEngine(JNIEnv* env, jclass, jst
 
     __android_log_print(ANDROID_LOG_INFO, kTag, "GameMain starting");
     return GameMain();
+#endif
 }

@@ -46,6 +46,7 @@ target_link_libraries(generalsx_game PRIVATE
     ${LOG_LIBRARY})
 
 if(GENERALS_LINK_ENGINE)
+    target_compile_definitions(generalsx_game PRIVATE GENERALS_LINK_ENGINE=1)
     target_link_libraries(generalsx_game PRIVATE
         z_gameengine
         z_ww3d2)
