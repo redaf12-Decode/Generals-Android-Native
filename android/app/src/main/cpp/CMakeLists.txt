@@ -1,6 +1,16 @@
 cmake_minimum_required(VERSION 3.22)
 project(generalsx_vulkan LANGUAGES CXX)
 
+option(GENERALS_USE_CCACHE "Use ccache for the native build when it is available" ON)
+if(GENERALS_USE_CCACHE)
+    find_program(CCACHE_PROGRAM ccache)
+    if(CCACHE_PROGRAM)
+        set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+        message(STATUS "Using ccache: ${CCACHE_PROGRAM}")
+    endif()
+endif()
+
 add_library(generalsx_vulkan SHARED vulkan_probe.cpp)
 
 target_compile_features(generalsx_vulkan PRIVATE cxx_std_17)
@@ -15,6 +25,10 @@ target_link_libraries(generalsx_vulkan PRIVATE
     ${VULKAN_LIBRARY}
     ${ANDROID_LIBRARY}
     ${LOG_LIBRARY})
+
+# The engine's sources are C++20 without modules.  Leaving CMake's module scanner on
+# turns every compile into a scanned rule, which ccache cannot cache.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF CACHE BOOL "" FORCE)
 
 set(ZH_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../..")
 set(RTS_BUILD_GENERALS OFF CACHE BOOL "" FORCE)

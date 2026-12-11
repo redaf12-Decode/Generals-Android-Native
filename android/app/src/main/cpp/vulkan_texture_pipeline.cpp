@@ -194,7 +194,7 @@ bool VulkanRenderer::CreateVertexBuffer(size_t size) {
     DestroyVertexBuffer();
     VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bufferInfo.size = size;
-    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(device_, &bufferInfo, nullptr, &vertexBuffer_) != VK_SUCCESS) {
         return false;
@@ -205,20 +205,26 @@ bool VulkanRenderer::CreateVertexBuffer(size_t size) {
     VkMemoryAllocateInfo allocateInfo{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     allocateInfo.allocationSize = requirements.size;
     allocateInfo.memoryTypeIndex = FindMemoryType(requirements.memoryTypeBits,
-                                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (vkAllocateMemory(device_, &allocateInfo, nullptr, &vertexBufferMemory_) != VK_SUCCESS) {
         vkDestroyBuffer(device_, vertexBuffer_, nullptr);
         vertexBuffer_ = VK_NULL_HANDLE;
         return false;
     }
     vkBindBufferMemory(device_, vertexBuffer_, vertexBufferMemory_, 0);
-    if (vkMapMemory(device_, vertexBufferMemory_, 0, size, 0, &vertexBufferMapped_) != VK_SUCCESS) {
-        vertexBufferMapped_ = nullptr;
-        return false;
-    }
+    vertexBufferMapped_ = nullptr;
     vertexBufferCapacity_ = size;
     return true;
+}
+
+void VulkanRenderer::UploadBuffer(VkCommandBuffer commandBuffer, VkBuffer buffer,
+                                  VkDeviceSize offset, const void* data, size_t size) {
+    constexpr size_t kMaxUpdate = 65536;
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    for (size_t done = 0; done < size; done += kMaxUpdate) {
+        const size_t chunk = std::min(kMaxUpdate, size - done);
+        vkCmdUpdateBuffer(commandBuffer, buffer, offset + done, chunk, bytes + done);
+    }
 }
 
 void VulkanRenderer::DestroyVertexBuffer() {
@@ -238,7 +244,7 @@ void VulkanRenderer::DestroyVertexBuffer() {
 }
 
 bool VulkanRenderer::EnsureVertexBuffer(size_t size) {
-    if (size <= vertexBufferCapacity_ && vertexBufferMapped_ != nullptr) {
+    if (size <= vertexBufferCapacity_ && vertexBuffer_ != VK_NULL_HANDLE) {
         return true;
     }
     size_t capacity = vertexBufferCapacity_ == 0 ? size : vertexBufferCapacity_;
@@ -327,9 +333,13 @@ bool VulkanRenderer::CreateTexture(const std::string& key, const uint8_t* rgba, 
     vkBindImageMemory(device_, image, memory, 0);
 
     const VkDeviceSize imageSize = static_cast<VkDeviceSize>(width) * height * 4;
+    // Small uploads go through vkCmdUpdateBuffer: it needs no host-visible allocation, which
+    // some Android GPU emulators cannot map.  Larger textures keep the staging-buffer path.
+    const bool useUpdateBuffer = imageSize <= 65536;
     VkBufferCreateInfo stagingInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     stagingInfo.size = imageSize;
-    stagingInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    stagingInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                        (useUpdateBuffer ? VK_BUFFER_USAGE_TRANSFER_DST_BIT : 0);
     stagingInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(device_, &stagingInfo, nullptr, &stagingBuffer) != VK_SUCCESS) {
         vkDestroyImage(device_, image, nullptr);
@@ -340,9 +350,11 @@ bool VulkanRenderer::CreateTexture(const std::string& key, const uint8_t* rgba, 
     vkGetBufferMemoryRequirements(device_, stagingBuffer, &stagingRequirements);
     VkMemoryAllocateInfo stagingAllocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     stagingAllocate.allocationSize = stagingRequirements.size;
-    stagingAllocate.memoryTypeIndex = FindMemoryType(stagingRequirements.memoryTypeBits,
-                                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    stagingAllocate.memoryTypeIndex = FindMemoryType(
+        stagingRequirements.memoryTypeBits,
+        useUpdateBuffer ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                        : (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
     if (vkAllocateMemory(device_, &stagingAllocate, nullptr, &stagingMemory) != VK_SUCCESS) {
         vkDestroyBuffer(device_, stagingBuffer, nullptr);
         vkDestroyImage(device_, image, nullptr);
@@ -350,12 +362,28 @@ bool VulkanRenderer::CreateTexture(const std::string& key, const uint8_t* rgba, 
         return false;
     }
     vkBindBufferMemory(device_, stagingBuffer, stagingMemory, 0);
-    void* mapped = nullptr;
-    vkMapMemory(device_, stagingMemory, 0, imageSize, 0, &mapped);
-    std::memcpy(mapped, rgba, static_cast<size_t>(imageSize));
-    vkUnmapMemory(device_, stagingMemory);
 
     VkCommandBuffer commandBuffer = BeginSingleTimeCommands();
+    if (useUpdateBuffer) {
+        vkCmdUpdateBuffer(commandBuffer, stagingBuffer, 0, imageSize, rgba);
+    } else {
+        void* mapped = nullptr;
+        const VkResult mapResult = vkMapMemory(device_, stagingMemory, 0, imageSize, 0, &mapped);
+        if (mapResult != VK_SUCCESS || mapped == nullptr) {
+            __android_log_print(ANDROID_LOG_ERROR, "GeneralsXVulkan",
+                                "vkMapMemory failed for %dx%d texture (VkResult=%d)",
+                                width, height, static_cast<int>(mapResult));
+            EndSingleTimeCommands(commandBuffer);
+            vkDestroyBuffer(device_, stagingBuffer, nullptr);
+            vkFreeMemory(device_, stagingMemory, nullptr);
+            vkDestroyImage(device_, image, nullptr);
+            vkFreeMemory(device_, memory, nullptr);
+            return false;
+        }
+        std::memcpy(mapped, rgba, static_cast<size_t>(imageSize));
+        vkUnmapMemory(device_, stagingMemory);
+    }
+
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;

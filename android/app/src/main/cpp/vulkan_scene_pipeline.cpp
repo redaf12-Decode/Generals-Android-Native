@@ -222,7 +222,7 @@ void VulkanRenderer::DestroyScenePipeline() {
 }
 
 bool VulkanRenderer::EnsureSceneVertexBuffer(size_t size) {
-    if (size <= sceneVertexBufferCapacity_ && sceneVertexBufferMapped_ != nullptr) {
+    if (size <= sceneVertexBufferCapacity_ && sceneVertexBuffer_ != VK_NULL_HANDLE) {
         return true;
     }
     size_t capacity = sceneVertexBufferCapacity_ == 0 ? size : sceneVertexBufferCapacity_;
@@ -233,7 +233,7 @@ bool VulkanRenderer::EnsureSceneVertexBuffer(size_t size) {
     DestroySceneVertexBuffer();
     VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bufferInfo.size = capacity;
-    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(device_, &bufferInfo, nullptr, &sceneVertexBuffer_) != VK_SUCCESS) {
         return false;
@@ -244,19 +244,14 @@ bool VulkanRenderer::EnsureSceneVertexBuffer(size_t size) {
     VkMemoryAllocateInfo allocateInfo{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     allocateInfo.allocationSize = requirements.size;
     allocateInfo.memoryTypeIndex = FindMemoryType(requirements.memoryTypeBits,
-                                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (vkAllocateMemory(device_, &allocateInfo, nullptr, &sceneVertexBufferMemory_) != VK_SUCCESS) {
         vkDestroyBuffer(device_, sceneVertexBuffer_, nullptr);
         sceneVertexBuffer_ = VK_NULL_HANDLE;
         return false;
     }
     vkBindBufferMemory(device_, sceneVertexBuffer_, sceneVertexBufferMemory_, 0);
-    if (vkMapMemory(device_, sceneVertexBufferMemory_, 0, capacity, 0,
-                    &sceneVertexBufferMapped_) != VK_SUCCESS) {
-        sceneVertexBufferMapped_ = nullptr;
-        return false;
-    }
+    sceneVertexBufferMapped_ = nullptr;
     sceneVertexBufferCapacity_ = capacity;
     return true;
 }
@@ -308,6 +303,12 @@ void VulkanRenderer::SetSceneCamera(const float eye[3], const float target[3],
 
 void VulkanRenderer::SetSceneDemo(bool enabled) {
     sceneDemoEnabled_ = enabled;
+    if (enabled) {
+        const float eye[3] = {0.0f, 16.0f, 28.0f};
+        const float target[3] = {0.0f, 0.0f, 0.0f};
+        const float up[3] = {0.0f, 1.0f, 0.0f};
+        SetSceneCamera(eye, target, up, 0.9f, 0.1f, 200.0f);
+    }
 }
 
 void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes,
@@ -321,6 +322,20 @@ void VulkanRenderer::AppendSceneDemo(std::vector<SceneDraw>& scenes,
 
     auto texture = textures_.find("terrain_demo");
     if (texture == textures_.end()) {
+        const float identity[16] = {
+            1.0f, 0.0f, 0.0f, 0.0f,
+            0.0f, 1.0f, 0.0f, 0.0f,
+            0.0f, 0.0f, 1.0f, 0.0f,
+            0.0f, 0.0f, 0.0f, 1.0f,
+        };
+        SceneDraw fallback;
+        std::memcpy(fallback.mvp, identity, sizeof(fallback.mvp));
+        fallback.vertices = {
+            {-0.7f, -0.6f, 0.5f, 1.0f, 0.2f, 0.2f, 1.0f},
+            {0.7f, -0.6f, 0.5f, 0.2f, 1.0f, 0.2f, 1.0f},
+            {0.0f, 0.7f, 0.5f, 0.2f, 0.2f, 1.0f, 1.0f},
+        };
+        scenes.push_back(std::move(fallback));
         return;
     }
 

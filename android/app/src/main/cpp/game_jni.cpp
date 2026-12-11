@@ -100,6 +100,11 @@ extern "C" void AndroidVulkanDrawImage(const char* key, const unsigned char* rgb
     }
 }
 
+extern "C" uint64_t AndroidVulkanFramesPresented() {
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    return gRenderer ? gRenderer->FramesPresented() : 0;
+}
+
 extern "C" void AndroidVulkanDisplayFrame() {
     // The VulkanRenderer presentation thread owns the swapchain; the engine
     // frame hook is the place where scene command buffers will be submitted.
@@ -156,6 +161,11 @@ Java_com_generalsx_android_GameRenderer_nativeTouch(JNIEnv*, jclass, jint action
                                                     jint pointerId, jlong time) {
     AndroidInputPushTouch(static_cast<int>(action), static_cast<float>(x), static_cast<float>(y),
                           static_cast<int>(pointerId), static_cast<uint32_t>(time));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_generalsx_android_GameRenderer_nativeFramesPresented(JNIEnv*, jclass) {
+    return static_cast<jlong>(AndroidVulkanFramesPresented());
 }
 
 extern "C" JNIEXPORT void JNICALL

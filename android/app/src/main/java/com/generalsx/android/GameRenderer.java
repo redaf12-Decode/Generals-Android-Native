@@ -24,4 +24,7 @@ public final class GameRenderer {
     public static native void nativeSceneDemo(boolean enabled);
 
     public static native int nativeRunEngine(String gamePath);
+
+    /** Frames actually handed to the presentation engine; 0 means no frame yet. */
+    public static native long nativeFramesPresented();
 }

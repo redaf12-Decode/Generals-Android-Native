@@ -29,6 +29,7 @@ public:
 
     int GetWidth() const { return static_cast<int>(swapchainExtent_.width); }
     int GetHeight() const { return static_cast<int>(swapchainExtent_.height); }
+    uint64_t FramesPresented() const { return framesPresented_.load(std::memory_order_relaxed); }
 
     void AddFillRect(float x, float y, float width, float height, uint32_t argb);
     void AddLine(float x0, float y0, float x1, float y1, float thickness, uint32_t argb);
@@ -134,6 +135,8 @@ private:
     bool CreateVertexBuffer(size_t size);
     void DestroyVertexBuffer();
     bool EnsureVertexBuffer(size_t size);
+    void UploadBuffer(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset,
+                      const void* data, size_t size);
     void DestroySceneVertexBuffer();
     bool EnsureSceneVertexBuffer(size_t size);
     bool CreateTexture(const std::string& key, const uint8_t* rgba, int width, int height);
@@ -161,6 +164,7 @@ private:
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     VkFormat swapchainFormat_ = VK_FORMAT_UNDEFINED;
     VkExtent2D swapchainExtent_{};
+    std::atomic<uint64_t> framesPresented_{0};
     std::vector<VkImage> swapchainImages_;
     std::vector<VkImageView> swapchainImageViews_;
     std::vector<VkFramebuffer> framebuffers_;

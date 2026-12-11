@@ -39,12 +39,16 @@ bool VulkanRenderer::Initialize(ANativeWindow* window) {
         !CreateSwapchain() || !CreateImageViews() || !CreateDepthResources() ||
         !CreateRenderPass() || !CreateFramebuffers() || !CreateCommandPool() ||
         !CreateCommandBuffers() || !CreateSyncObjects() || !CreateDescriptorSetLayout() ||
-        !CreateDescriptorPool() || !CreateDemoTerrainTexture() || !CreateGraphicsPipeline() ||
+        !CreateDescriptorPool() || !CreateGraphicsPipeline() ||
         !CreateScenePipeline() || !CreateSceneTexturedPipeline() ||
         !CreateVertexBuffer(1024 * 1024) || !EnsureSceneVertexBuffer(1024 * 1024)) {
         Shutdown();
         return false;
     }
+
+    // A device whose host-visible memory cannot map still presents a frame; the demo then
+    // falls back to untextured geometry instead of failing initialization.
+    CreateDemoTerrainTexture();
 
     running_ = true;
     renderThread_ = std::thread(&VulkanRenderer::RenderLoop, this);
@@ -717,13 +721,13 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
             totalVertices += scene.vertices.size();
         }
         if (EnsureSceneVertexBuffer(totalVertices * sizeof(SceneVertex))) {
-            auto* destination = static_cast<SceneVertex*>(sceneVertexBufferMapped_);
             std::vector<uint32_t> firstVertices;
             firstVertices.reserve(scenes.size());
             uint32_t cursor = 0;
             for (const SceneDraw& scene : scenes) {
-                std::memcpy(destination + cursor, scene.vertices.data(),
-                            scene.vertices.size() * sizeof(SceneVertex));
+                UploadBuffer(commandBuffer, sceneVertexBuffer_,
+                             static_cast<VkDeviceSize>(cursor) * sizeof(SceneVertex),
+                             scene.vertices.data(), scene.vertices.size() * sizeof(SceneVertex));
                 firstVertices.push_back(cursor);
                 cursor += static_cast<uint32_t>(scene.vertices.size());
             }
@@ -755,13 +759,14 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
             totalVertices += scene.vertices.size();
         }
         if (EnsureSceneVertexBuffer(totalVertices * sizeof(SceneTexturedVertex))) {
-            auto* destination = static_cast<SceneTexturedVertex*>(sceneVertexBufferMapped_);
             std::vector<uint32_t> firstVertices;
             firstVertices.reserve(texturedScenes.size());
             uint32_t cursor = 0;
             for (const SceneTexturedDraw& scene : texturedScenes) {
-                std::memcpy(destination + cursor, scene.vertices.data(),
-                            scene.vertices.size() * sizeof(SceneTexturedVertex));
+                UploadBuffer(commandBuffer, sceneVertexBuffer_,
+                             static_cast<VkDeviceSize>(cursor) * sizeof(SceneTexturedVertex),
+                             scene.vertices.data(),
+                             scene.vertices.size() * sizeof(SceneTexturedVertex));
                 firstVertices.push_back(cursor);
                 cursor += static_cast<uint32_t>(scene.vertices.size());
             }
@@ -803,13 +808,13 @@ void VulkanRenderer::RecordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t
             totalVertices += draw.vertices.size();
         }
         if (EnsureVertexBuffer(totalVertices * sizeof(DrawVertex))) {
-            auto* destination = static_cast<DrawVertex*>(vertexBufferMapped_);
             std::vector<uint32_t> firstVertices;
             firstVertices.reserve(draws.size());
             uint32_t cursor = 0;
             for (const TexturedDraw& draw : draws) {
-                std::memcpy(destination + cursor, draw.vertices.data(),
-                            draw.vertices.size() * sizeof(DrawVertex));
+                UploadBuffer(commandBuffer, vertexBuffer_,
+                             static_cast<VkDeviceSize>(cursor) * sizeof(DrawVertex),
+                             draw.vertices.data(), draw.vertices.size() * sizeof(DrawVertex));
                 firstVertices.push_back(cursor);
                 cursor += static_cast<uint32_t>(draw.vertices.size());
             }
@@ -890,6 +895,10 @@ void VulkanRenderer::RenderLoop() {
         } else if (result != VK_SUCCESS) {
             LogError("vkQueuePresentKHR failed", result);
             break;
+        }
+        const uint64_t frame = framesPresented_.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (frame == 1) {
+            LogInfo("first frame presented");
         }
     }
 
