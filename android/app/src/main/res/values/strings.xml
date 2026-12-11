@@ -28,7 +28,7 @@
     <string name="skip_intro_label">Skip intro (-quickstart)</string>
     <string name="language_label">Language</string>
     <string name="play">Play</string>
-    <string name="engine_pending">Engine renderer is not linked in this build yet. Play passes the selected folders to the native Vulkan probe; the game will start from the same paths once the renderer lands.</string>
+    <string name="engine_pending">The engine is linked into this build. Play starts the game from the selected folders.</string>
     <string name="not_selected">Not selected</string>
 
     <string name="picker_title">Select folder</string>
@@ -47,5 +47,6 @@
     <string name="start_vulkan">Start Vulkan renderer</string>
     <string name="start_engine">Start engine (link test)</string>
     <string name="vulkan_start_failed">Vulkan renderer could not start</string>
-    <string name="vulkan_hint">This build links libvulkan.so and creates a VkSurfaceKHR on the Android window. It does not start the game yet.</string>
+    <string name="engine_start_failed">The engine could not start. Check the game folder and its INIZH.big archive.</string>
+    <string name="vulkan_hint">This build creates a Vulkan surface and links the game engine as libgeneralsx.so.</string>
 </resources>

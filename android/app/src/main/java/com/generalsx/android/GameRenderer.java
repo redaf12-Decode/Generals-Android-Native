@@ -5,7 +5,7 @@ import android.view.Surface;
 /** JNI bridge to the native Vulkan presentation path. */
 public final class GameRenderer {
     static {
-        System.loadLibrary("generalsx_game");
+        System.loadLibrary("generalsx");
     }
 
     private GameRenderer() {
@@ -22,6 +22,10 @@ public final class GameRenderer {
     public static native void nativeSceneTest();
 
     public static native void nativeSceneDemo(boolean enabled);
+
+    public static native void nativeSetPaths(String gamePath, String userPath);
+
+    public static native void nativeSetArguments(String[] arguments);
 
     public static native int nativeRunEngine(String gamePath);
 

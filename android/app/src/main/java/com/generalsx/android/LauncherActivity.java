@@ -204,10 +204,11 @@ public final class LauncherActivity extends AppCompatActivity {
 
         String[] arguments = LaunchArguments.forEngine(
                 verdict.root.getAbsolutePath(), user.getAbsolutePath(), renderResolution, skipIntro);
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.putExtra(MainActivity.EXTRA_GAME_PATH, verdict.root.getAbsolutePath());
-        intent.putExtra(MainActivity.EXTRA_USER_PATH, user.getAbsolutePath());
-        intent.putExtra(MainActivity.EXTRA_ARGUMENTS, arguments);
+        Intent intent = new Intent(this, GameActivity.class);
+        intent.putExtra(GameActivity.EXTRA_GAME_PATH, verdict.root.getAbsolutePath());
+        intent.putExtra(GameActivity.EXTRA_USER_PATH, user.getAbsolutePath());
+        intent.putExtra(GameActivity.EXTRA_ARGUMENTS, arguments);
+        intent.putExtra(GameActivity.EXTRA_RUN_ENGINE, true);
         startActivity(intent);
     }
 

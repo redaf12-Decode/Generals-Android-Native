@@ -24,7 +24,7 @@ jobs:
   build:
     name: Build bootstrap APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -68,11 +68,28 @@ jobs:
 
       - name: Unit tests and debug APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -PgeneralsLinkEngine=ON
+
+      - name: Verify the CMake engine library is packaged
+        working-directory: android
+        run: |
+          unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -F -x 'lib/arm64-v8a/libgeneralsx.so' > /dev/null
+          unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -F -x 'lib/x86_64/libgeneralsx.so' > /dev/null
+
+      - name: Collect libgeneralsx.so
+        working-directory: android
+        run: |
+          for abi in arm64-v8a x86_64; do
+            mkdir -p "app/build/outputs/native/debug/$abi"
+            cp "app/build/intermediates/stripped_native_libs/debug/stripDebugDebugSymbols/out/lib/$abi/libgeneralsx.so" \
+               "app/build/outputs/native/debug/$abi/libgeneralsx.so"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: generalsx-bootstrap-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: generalsx-debug
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/native/debug/*/libgeneralsx.so
           if-no-files-found: error

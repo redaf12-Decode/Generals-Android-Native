@@ -60,6 +60,9 @@ public final class MainActivity extends AppCompatActivity implements SurfaceHold
         findViewById(R.id.start_engine).setOnClickListener(view -> {
             android.content.Intent intent = new android.content.Intent(this, GameActivity.class);
             intent.putExtra(GameActivity.EXTRA_GAME_PATH, getIntent().getStringExtra(EXTRA_GAME_PATH));
+            intent.putExtra(GameActivity.EXTRA_USER_PATH, getIntent().getStringExtra(EXTRA_USER_PATH));
+            intent.putExtra(GameActivity.EXTRA_ARGUMENTS,
+                    getIntent().getStringArrayExtra(EXTRA_ARGUMENTS));
             intent.putExtra(GameActivity.EXTRA_RUN_ENGINE, true);
             startActivity(intent);
         });

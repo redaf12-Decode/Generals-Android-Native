@@ -2,40 +2,42 @@
 
 ## Status
 
-**Milestone 1 (this change): Vulkan is linked into a real Android app.**
+**Milestone 3: the game engine is linked into the APK as `libgeneralsx.so`.**
 
-The `android/` project builds an APK whose native library (`libgeneralsx_vulkan.so`) links
-`libvulkan.so`, creates a Vulkan instance, creates a `VkSurfaceKHR` from the app's `SurfaceView`,
-enumerates physical devices, queries surface formats/present modes, and creates a logical device.
-The result is shown on screen and is covered by host unit tests for the report parser.
+The `android/` project builds `libgeneralsx.so` with CMake/NDK for `arm64-v8a` and `x86_64`.
+It contains the Zero Hour engine (`GameMain`, `CreateGameEngine`, the Android device layer) and
+the Vulkan renderer. The launcher validates the player's installation, passes the game and user
+folders plus the engine arguments, and starts `GameActivity` directly. The renderer creates a
+`VkInstance`, `VkSurfaceKHR`, swapchain and depth buffer, and presents frames.
 
-The game engine is **not** part of the APK yet. Milestone 1 deliberately keeps the native target
-small so the Android build, NDK and Vulkan chain can be verified on their own.
+The remaining runtime dependency is the player's retail Zero Hour installation
+(`INIZH.big`, base-game archives and `Data/INI/Default/GameData.ini`). The engine refuses to start
+with a clear log message when neither `INIZH.big` nor a loose `Data/INI/Default/GameData.ini` is
+present. `libgeneralsx_vulkan.so` remains as the standalone Vulkan probe.
 
-**Milestone 2 (in progress): the engine's core libraries cross-compile for `arm64-v8a`.**
+**Milestone 2 (done): the engine's core libraries cross-compile for `arm64-v8a`.**
 `core_wwmath`, `core_wwlib`, `core_wwdebug`, `core_wwsaveload` and `core_wwstub` build with the
 NDK toolchain. `WWAudio` and `WWDownload` also build for `arm64-v8a`; `WWDownload`'s FTP
-client is stubbed on POSIX. The D3D8 renderer still needs the Vulkan port, and the APK
-continues to ship only the Vulkan probe until it lands.
+client is stubbed on POSIX. The D3D8 renderer still needs the Vulkan port.
 
 ## Target architecture
 
 ```
-MainActivity (Java)
+LauncherActivity (Java)
+   |  validates INIZH.big, stores game/user folders
+   v
+GameActivity (Java)
    |  SurfaceView -> android.view.Surface
    v
-JNI  libgeneralsx_vulkan.so  (C++17, this change)
-   |  vkCreateInstance / vkCreateAndroidSurfaceKHR / vkCreateDevice
+JNI  libgeneralsx.so  (C++17/20, engine + Vulkan renderer)
+   |-- GameMain / CreateGameEngine / Android device layer
+   |-- Vulkan: instance -> surface -> swapchain -> present
+   `-- assets from the user's installation (INIZH.big + Data)
+   |
    v
 libvulkan.so (Android loader)  ->  vendor Vulkan driver
 
-Future:
-NativeActivity / SDLActivity (Java)
-   v
-libmain.so / libgenerals.so (engine, cross-compiled with the NDK)
-   |-- SDL3 (window, input, audio, Vulkan surface)
-   |-- renderer: SDL_GPU Vulkan backend
-   `-- game logic, assets from the user's installation
+libgeneralsx_vulkan.so is the standalone Vulkan probe used by MainActivity.
 ```
 
 ## Toolchain
@@ -68,13 +70,18 @@ cmake -S . -B build-android -G Ninja \
 # Host unit tests (parser) + APK
 scripts/android/build-apk.sh debug
 
-# Confirm the APK carries the native library and that it needs libvulkan.so
-unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep generalsx_vulkan
-readelf -d android/app/build/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out/lib/arm64-v8a/libgeneralsx_vulkan.so | grep NEEDED
+# Confirm the APK carries the engine and that it needs libvulkan.so
+unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libgeneralsx.so'
+readelf -d android/app/build/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out/lib/arm64-v8a/libgeneralsx.so | grep NEEDED
+
+# The same script leaves the stripped engine libraries in:
+#   android/app/build/outputs/native/debug/arm64-v8a/libgeneralsx.so
+#   android/app/build/outputs/native/debug/x86_64/libgeneralsx.so
 ```
 
-On a device, the screen should report `status: ok`, `surface: created`, and at least one device with
-`logical device: created`.
+On a device, the Vulkan probe reports `status: ok`, `surface: created`, and at least one device
+with `logical device: created`. The instrumentation test `FirstFrameTest` proves that the renderer
+presents a frame.
 
 ### Verified in this change
 

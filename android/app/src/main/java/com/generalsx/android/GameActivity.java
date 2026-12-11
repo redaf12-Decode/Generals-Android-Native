@@ -16,11 +16,15 @@ import androidx.appcompat.app.AppCompatActivity;
 public final class GameActivity extends AppCompatActivity implements SurfaceHolder.Callback {
     public static final String EXTRA_RUN_ENGINE = "run_engine";
     public static final String EXTRA_GAME_PATH = "game_path";
+    public static final String EXTRA_USER_PATH = "user_path";
+    public static final String EXTRA_ARGUMENTS = "arguments";
 
     private SurfaceView surfaceView;
     private boolean rendererStarted;
     private boolean runEngine;
     private String gamePath;
+    private String userPath;
+    private String[] arguments;
     private Thread engineThread;
 
     @Override
@@ -37,6 +41,8 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
 
         runEngine = getIntent().getBooleanExtra(EXTRA_RUN_ENGINE, false);
         gamePath = getIntent().getStringExtra(EXTRA_GAME_PATH);
+        userPath = getIntent().getStringExtra(EXTRA_USER_PATH);
+        arguments = getIntent().getStringArrayExtra(EXTRA_ARGUMENTS);
 
         surfaceView = new SurfaceView(this);
         surfaceView.setFocusable(true);
@@ -81,7 +87,14 @@ public final class GameActivity extends AppCompatActivity implements SurfaceHold
             return;
         }
         if (runEngine && engineThread == null) {
-            engineThread = new Thread(() -> GameRenderer.nativeRunEngine(gamePath), "GeneralsEngine");
+            GameRenderer.nativeSetPaths(gamePath, userPath);
+            GameRenderer.nativeSetArguments(arguments);
+            engineThread = new Thread(() -> {
+                if (GameRenderer.nativeRunEngine(gamePath) != 0) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            R.string.engine_start_failed, Toast.LENGTH_LONG).show());
+                }
+            }, "GeneralsEngine");
             engineThread.start();
         } else if (!runEngine) {
             GameRenderer.nativeSceneDemo(true);

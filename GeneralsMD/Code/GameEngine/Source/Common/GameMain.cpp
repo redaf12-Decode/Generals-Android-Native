@@ -28,9 +28,11 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/CommandLine.h"
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
+#include "Common/WorkingDirectory.h"
 
 
 /**
@@ -39,6 +41,12 @@
 Int GameMain()
 {
 	int exitcode = 0;
+#ifdef __ANDROID__
+	// The launcher already set the working directory to the game root; keep it instead of
+	// resolving it from the shared library path.
+	rts::WorkingDirectory::setCustomWorkingDirectory(".");
+	CommandLine::parseCommandLineForStartup();
+#endif
 	// initialize the game engine using factory function
 	TheFramePacer = new FramePacer();
 	TheFramePacer->enableFramesPerSecondLimit(TRUE);
