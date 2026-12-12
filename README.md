@@ -1,5 +1,12 @@
 # Generals + Zero Hour: 64-bit program with a Vulkan renderer (experimental fork)
 
+## About / نبذة
+
+Experimental fork of TheSuperHackers' GeneralsGameCode: C&C Generals + Zero Hour built as a 64-bit program with a Vulkan renderer.
+
+<p dir="rtl">نسخة تجريبية من GeneralsGameCode تبني Generals وZero Hour كبرنامج 64-بت بمحرك رسوميات Vulkan.</p>
+
+
 An experimental, personal fork of [TheSuperHackers/GeneralsGameCode](https://github.com/TheSuperHackers/GeneralsGameCode)
 (the community-maintained source of *Command & Conquer: Generals* and *Zero Hour*, originally released by EA under the
 GPL v3). **This version is based on the community fix version**: it is the community's bug-fix code base (the one behind the
