@@ -9,11 +9,23 @@ on:
       - 'android/**'
       - 'scripts/android/**'
       - '.github/workflows/android.yml'
+      - 'Core/**'
+      - 'Dependencies/**'
+      - 'cmake/**'
+      - 'vcpkg.json'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
   pull_request:
     paths:
       - 'android/**'
       - 'scripts/android/**'
       - '.github/workflows/android.yml'
+      - 'Core/**'
+      - 'Dependencies/**'
+      - 'cmake/**'
+      - 'vcpkg.json'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
   workflow_dispatch:
 
 concurrency:
@@ -22,9 +34,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build bootstrap APK
+    name: Build and validate the Android game (engine linked)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -52,9 +64,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # The SDK no longer ships the legacy "tools" package; only install
-          # platform-tools here and let the explicit sdkmanager step below
-          # install the pinned build tools, NDK and CMake.
           packages: 'platform-tools'
 
       - name: Install SDK packages
@@ -66,23 +75,66 @@ jobs:
             "ndk;27.2.12479018" \
             "cmake;3.31.6"
 
-      - name: Unit tests and debug APK
+      - name: Locate the Android SDK
+        run: |
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            sdk_dir="$(dirname "$(dirname "$(command -v sdkmanager)")")/.."
+            echo "ANDROID_HOME=$sdk_dir" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure the native engine with the NDK toolchain
+        run: |
+          cmake -S . -B build-android \
+            -DCMAKE_TOOLCHAIN_FILE=android/cmake/android.toolchain.cmake \
+            -DRTS_BUILD_ZEROHOUR=ON \
+            -DRTS_BUILD_GENERALS=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build the real engine targets
+        run: |
+          cmake --build build-android --target \
+            core_wwmath core_wwlib core_wwdebug core_wwsaveload core_wwstub \
+            z_gameengine z_ww3d2
+
+      - name: Unit tests and debug APK (engine linked)
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -PgeneralsLinkEngine=ON
 
-      - name: Verify the CMake engine library is packaged
-        working-directory: android
+      - name: Validate APK contents
         run: |
-          unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -F -x 'lib/arm64-v8a/libgeneralsx.so' > /dev/null
-          unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -F -x 'lib/x86_64/libgeneralsx.so' > /dev/null
-
-      - name: Collect libgeneralsx.so
-        working-directory: android
-        run: |
+          set -e
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
           for abi in arm64-v8a x86_64; do
-            mkdir -p "app/build/outputs/native/debug/$abi"
-            cp "app/build/intermediates/stripped_native_libs/debug/stripDebugDebugSymbols/out/lib/$abi/libgeneralsx.so" \
-               "app/build/outputs/native/debug/$abi/libgeneralsx.so"
+            unzip -Z1 "$APK" | grep -F -x "lib/$abi/libgeneralsx.so" > /dev/null
+            unzip -Z1 "$APK" | grep -F -x "lib/$abi/libgeneralsx_vulkan.so" > /dev/null
+          done
+          # Game data must never be packaged.
+          if unzip -Z1 "$APK" | grep -Eq '^(lib/[^/]*/)?(INIZH|Textures|Terrain)\.big$'; then
+            echo "game data archive found in APK" >&2
+            exit 1
+          fi
+
+      - name: Validate ELF architecture and dependencies
+        run: |
+          set -e
+          SDK_HOME="${ANDROID_HOME:-$(dirname "$(dirname "$(command -v sdkmanager)")")/..}"
+          READELF="${SDK_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          LIB=android/app/build/intermediates/stripped_native_libs/debug/stripDebugDebugSymbols/out/lib/arm64-v8a/libgeneralsx.so
+          test -f "$LIB"
+          OUT=$("$READELF" -h "$LIB")
+          echo "$OUT" | grep -q 'Machine:.*AArch64'
+          "$READELF" -d "$LIB" | grep -q 'NEEDED.*libvulkan.so'
+          "$READELF" -d "$LIB" | grep -q 'NEEDED.*libandroid.so'
+          "$READELF" -d "$LIB" | grep -q 'NEEDED.*liblog.so'
+          echo "ELF validation passed"
+
+      - name: Collect native libraries
+        working-directory: android
+        run: |
+          for ABI in arm64-v8a x86_64; do
+            mkdir -p "app/build/outputs/native/debug/$ABI"
+            cp "app/build/intermediates/stripped_native_libs/debug/stripDebugDebugSymbols/out/lib/$ABI/libgeneralsx.so" \
+               "app/build/outputs/native/debug/$ABI/libgeneralsx.so"
           done
 
       - name: Upload APK
