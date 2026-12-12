@@ -144,6 +144,18 @@ void VulkanRenderer::Resize(int /*width*/, int /*height*/) {
     framebufferResized_ = true;
 }
 
+void VulkanRenderer::PresentFrame() {
+    // The render loop owns acquisition, recording and presentation.  Waiting
+    // for device idle makes every queued draw (fill rects, lines, textured
+    // quads, scene meshes) land in a presented frame before the caller
+    // continues.
+    std::lock_guard<std::mutex> lock(deviceMutex_);
+    if (device_ == VK_NULL_HANDLE) {
+        return;
+    }
+    vkDeviceWaitIdle(device_);
+}
+
 bool VulkanRenderer::CreateInstance() {
     VkApplicationInfo application{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     application.pApplicationName = "GeneralsX";

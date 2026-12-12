@@ -26,6 +26,10 @@ public:
     bool Initialize(ANativeWindow* window);
     void Shutdown();
     void Resize(int width, int height);
+    // Blocks until the render loop has submitted and presented every queued
+    // draw (device idle).  Used by the engine Display frame hook so that
+    // engine draws land in a presented frame.
+    void PresentFrame();
 
     int GetWidth() const { return static_cast<int>(swapchainExtent_.width); }
     int GetHeight() const { return static_cast<int>(swapchainExtent_.height); }

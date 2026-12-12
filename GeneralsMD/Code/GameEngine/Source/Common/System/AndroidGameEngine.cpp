@@ -395,7 +395,13 @@ GameEngine* CreateGameEngine()
     {
         TheWritableGlobalData = NEW GlobalData;
     }
-    TheWritableGlobalData->m_headless = TRUE;
+    // Headless mode is opt-in via the -headless command line argument
+    // (parseHeadless in CommandLine.cpp).  When no Android Vulkan display
+    // is available (the renderer was not started), fall back to headless
+    // so the engine does not require a display.
+    if (!AndroidVulkanDisplayIsReady()) {
+        TheWritableGlobalData->m_headless = TRUE;
+    }
     return NEW AndroidGameEngine;
 }
 #endif

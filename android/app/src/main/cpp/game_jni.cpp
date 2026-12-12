@@ -106,8 +106,14 @@ extern "C" uint64_t AndroidVulkanFramesPresented() {
 }
 
 extern "C" void AndroidVulkanDisplayFrame() {
-    // The VulkanRenderer presentation thread owns the swapchain; the engine
-    // frame hook is the place where scene command buffers will be submitted.
+    // The engine Display::draw path calls this for every engine frame.
+    // The VulkanRenderer presents on its own thread; waiting for device
+    // idle makes the draws queued by this engine frame land in a
+    // presented frame before the engine continues.
+    std::lock_guard<std::mutex> lock(gRendererMutex);
+    if (gRenderer) {
+        gRenderer->PresentFrame();
+    }
 }
 
 extern "C" void AndroidVulkanAddSceneMesh(const float* mvp, const float* vertices, int vertexCount) {
