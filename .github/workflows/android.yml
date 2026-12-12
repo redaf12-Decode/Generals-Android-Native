@@ -41,6 +41,9 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Test INI percent parsing
+        run: ./scripts/android/run_ini_percent_parse_test.sh
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:

@@ -1632,7 +1632,11 @@ Type scanType(std::string_view token)
 		std::string text(token);
 		char* end = nullptr;
 		const double parsed = strtod(text.c_str(), &end);
-		if (end != text.c_str() + text.size())
+		// Retail INIs write percentages as "150%". strtod stops at the
+		// percent sign, and std::from_chars accepts the parsed prefix on
+		// other platforms, so allow a single trailing '%' here as well.
+		const char* const textEnd = text.c_str() + text.size();
+		if (end == text.c_str() || (end != textEnd && !(end + 1 == textEnd && *end == '%')))
 			throw INI_INVALID_DATA;
 		return static_cast<Type>(parsed);
 	}
