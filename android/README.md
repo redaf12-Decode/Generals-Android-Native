@@ -62,7 +62,10 @@ android/
 
 The launcher uses `MANAGE_EXTERNAL_STORAGE` (All files access) and a real-path folder browser.
 The engine reads the selected installation directly and writes `Options.ini`, `Save/` and
-`Replays/` to the separate user folder. See [docs/ANDROID-LAUNCHER.md](../docs/ANDROID-LAUNCHER.md).
+`Replays/` to the app-scoped user folder
+(`Android/data/com.generalsx.android/files/Generals` by default). The first-run `Options.ini` is
+merged from the bundled `DefaultOptions.ini`, the installation's `DefaultOptions.ini` and the
+launcher presets. See [docs/ANDROID-LAUNCHER.md](../docs/ANDROID-LAUNCHER.md).
 
 ## Next steps
 

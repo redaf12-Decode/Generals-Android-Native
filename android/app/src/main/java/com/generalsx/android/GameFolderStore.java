@@ -51,7 +51,7 @@ public final class GameFolderStore {
         String raw = preferences(context).getString(KEY_USER_PATH, null);
         File root = Environment.getExternalStorageDirectory();
         File selected = GameFolderPath.resolve(raw, root);
-        return selected != null ? selected : AppStorage.userDataRoot(root);
+        return selected != null ? selected : AppStorage.defaultUserDataRoot(context);
     }
 
     public static String resolution(Context context) {

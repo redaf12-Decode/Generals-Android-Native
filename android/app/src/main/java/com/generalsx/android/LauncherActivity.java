@@ -200,7 +200,7 @@ public final class LauncherActivity extends AppCompatActivity {
         boolean skipIntro = skipIntroCheck.isChecked();
 
         GameFolderStore.savePresets(this, presetResolution, audio, skipIntro, language);
-        AppStorage.writeOptionsPreset(user, renderResolution, audio, language);
+        AppStorage.seedOptions(this, user, verdict.root, renderResolution, audio);
 
         String[] arguments = LaunchArguments.forEngine(
                 verdict.root.getAbsolutePath(), user.getAbsolutePath(), renderResolution, skipIntro);

@@ -24,6 +24,7 @@ Java_com_generalsx_android_GameRenderer_nativeSetPaths(JNIEnv* env, jclass, jstr
         const char* value = env->GetStringUTFChars(gamePath, nullptr);
         if (value != nullptr) {
             setenv("ZH_GAME_DIR", value, 1);
+            __android_log_print(ANDROID_LOG_INFO, kTag, "ZH_GAME_DIR=%s", value);
             env->ReleaseStringUTFChars(gamePath, value);
         }
     }
@@ -31,6 +32,7 @@ Java_com_generalsx_android_GameRenderer_nativeSetPaths(JNIEnv* env, jclass, jstr
         const char* value = env->GetStringUTFChars(userPath, nullptr);
         if (value != nullptr) {
             setenv("ZH_USER_DATA_DIR", value, 1);
+            __android_log_print(ANDROID_LOG_INFO, kTag, "ZH_USER_DATA_DIR=%s", value);
             env->ReleaseStringUTFChars(userPath, value);
         }
     }

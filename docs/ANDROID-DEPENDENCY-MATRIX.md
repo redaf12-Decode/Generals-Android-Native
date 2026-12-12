@@ -38,7 +38,7 @@ compile the native code on the host/CI; **Runtime** = required at app runtime on
 | App native library: `libgeneralsx.so` | built from `android/app/src/main/cpp` | arm64-v8a, x86_64 | yes | yes | yes | app JNI bridge + Vulkan renderer | Contains `engine_jni.cpp`, `game_jni.cpp`, `vulkan_renderer.cpp`, `vulkan_texture_pipeline.cpp`, `vulkan_scene_pipeline.cpp`. |
 | Probe native library: `libgeneralsx_vulkan.so` | built from `vulkan_probe.cpp` | arm64-v8a, x86_64 | yes | yes | yes | Vulkan capability probe | Standalone probe library. |
 | Game data (`INIZH.big`, `Textures.big`, `Terrain.big`, `Data/INI/Default/GameData.ini`, fonts, ...) | user-supplied | device/external storage | no | - | yes (read at runtime) | engine | Must not be packaged in the APK; accessed through the game folder path. |
-| User data (`Documents/GeneralsX`, `Save/`, `Replays/`, `ArchivedReplays/`, `Logs/`) | created by the app | device | no | - | yes | engine save/load, replay, log paths | Created by `AppStorage` / `GameFolderStore`. |
+| User data (`Android/data/com.generalsx.android/files/Generals`, `Save/`, `Replays/`, `ArchivedReplays/`, `Logs/`) | created by the app | device | no | - | yes | engine save/load, replay, log paths | Created by `AppStorage` / `GameFolderStore`. |
 
 ## Notes
 

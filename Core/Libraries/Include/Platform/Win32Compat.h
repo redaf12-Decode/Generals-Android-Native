@@ -189,7 +189,7 @@ inline HRESULT SHGetKnownFolderPath(const GUID&, DWORD, HANDLE, PWSTR* out)
         return -1;
     const char* directory = getenv("ZH_USER_DATA_DIR");
     if (directory == nullptr)
-        directory = "/storage/emulated/0/Documents/GeneralsX";
+        directory = "/storage/emulated/0/Android/data/com.generalsx.android/files/Generals";
     const size_t length = strlen(directory) + 1;
     wchar_t* wide = static_cast<wchar_t*>(malloc(length * sizeof(wchar_t)));
     if (wide == nullptr)
@@ -316,7 +316,7 @@ inline BOOL SHGetSpecialFolderPath(HWND, char* path, int, BOOL)
         return FALSE;
     const char* directory = getenv("ZH_USER_DATA_DIR");
     if (directory == nullptr)
-        directory = "/storage/emulated/0/Documents/GeneralsX";
+        directory = "/storage/emulated/0/Android/data/com.generalsx.android/files/Generals";
     strncpy(path, directory, 259);
     path[259] = 0;
     return TRUE;

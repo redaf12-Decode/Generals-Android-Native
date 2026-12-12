@@ -17,10 +17,15 @@ path; nothing is copied into the app's private storage.
   base-game companions.
 - `GameFolderStore` persists the resolved game root, the user folder and the presets with
   `commit()` so the game process can read them immediately.
-- `AppStorage` uses `<shared storage>/Documents/GeneralsX` by default and creates `Save/`,
-  `Replays/`, `ArchivedReplays/` and `Logs/`.
-- `AppStorage.writeOptionsPreset` writes a first-run `Options.ini`; an existing file is left to the
-  game.
+- `AppStorage` uses the app-scoped external files directory,
+  `<shared storage>/Android/data/com.generalsx.android/files/Generals`, and creates `Save/`,
+  `Replays/`, `ArchivedReplays/` and `Logs/`. This is an Android path, not the Windows
+  `Documents` layout.
+- `AppStorage.seedOptions` merges the bundled `DefaultOptions.ini` (the reference port's
+  `ios/config/Options.ini` detail defaults), the installation's own `DefaultOptions.ini` and the
+  launcher presets into a first-run `Options.ini`. The file stays flat (`key = value`); legacy
+  `[Options]` section headers from older launcher builds are dropped, and existing player values
+  are never replaced.
 
 ## Launcher UI
 
@@ -46,7 +51,9 @@ repository's `-xres`/`-yres` parser uses `atoi` and does not understand the refe
 - sets `ZH_GAME_DIR` and `ZH_USER_DATA_DIR`;
 - `chdir(userPath)`, so `Options.ini`, `Save/` and `Replays/` are relative to the user folder;
 - validates the game directory with `stat` and logs the arguments;
-- the future engine reads `ZH_GAME_DIR` / `-root` and `ZH_USER_DATA_DIR` / `-user`.
+- the engine's `GlobalData::BuildUserDataPathFromRegistry` uses `ZH_USER_DATA_DIR` directly on
+  Android and keeps POSIX `/` separators. It never appends the Windows `Documents` leaf or a
+  backslash.
 
 Arguments built by `LaunchArguments`:
 

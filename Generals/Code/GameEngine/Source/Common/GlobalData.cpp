@@ -32,6 +32,9 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <cstdlib>
+#include <filesystem>
+
 #include "WW3D2/ww3d.h"
 #include "WW3D2/texturefilter.h"
 
@@ -1334,6 +1337,9 @@ UnsignedInt GlobalData::generateExeCRC()
 
 AsciiString GlobalData::BuildUserDataPathFromIni()
 {
+	AsciiString userDataDir;
+
+#ifdef _WIN32
 #if defined(_MSC_VER) && (_MSC_VER < 1300)
 	// VC6 lacks FOLDERID_Documents and KF_FLAG_DEFAULT
 	const GUID FOLDERID_Documents = { 0xFDD39AD0, 0x238F, 0x46AF, 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 };
@@ -1380,5 +1386,44 @@ AsciiString GlobalData::BuildUserDataPathFromIni()
 			myDocumentsDirectory.concat('\\');
 	}
 
-	return myDocumentsDirectory;
+	userDataDir = myDocumentsDirectory;
+#elif defined(__ANDROID__)
+	// Android has no Documents folder or registry. The launcher passes the user-data root in
+	// ZH_USER_DATA_DIR; keep POSIX separators and a trailing slash because UserPreferences::load()
+	// concatenates the file name directly.
+	{
+		const char* androidUserDataDir = getenv("ZH_USER_DATA_DIR");
+		if (androidUserDataDir != nullptr && androidUserDataDir[0] != '\0') {
+			std::error_code error;
+			std::filesystem::path path = std::filesystem::path(androidUserDataDir) / "";
+			std::filesystem::create_directories(path, error);
+			userDataDir = path.string().c_str();
+			fprintf(stderr, "[GlobalData] Android user data dir: '%s' (create_directories=%s)\n",
+				userDataDir.str(), error ? "FAILED" : "OK");
+		} else {
+			userDataDir = "./";
+			fprintf(stderr, "[GlobalData] ZH_USER_DATA_DIR not set; using './'\n");
+		}
+	}
+#else
+	// POSIX desktop: follow the XDG Base Directory specification.
+	{
+		std::filesystem::path path;
+		const char* xdgDataHome = getenv("XDG_DATA_HOME");
+		const char* home = getenv("HOME");
+		if (xdgDataHome != nullptr && xdgDataHome[0] != '\0') {
+			path = std::filesystem::path(xdgDataHome);
+		} else if (home != nullptr && home[0] != '\0') {
+			path = std::filesystem::path(home) / ".local" / "share";
+		} else {
+			path = "./";
+		}
+		path = path / "GeneralsX" / "GeneralsZH" / "";
+		std::error_code error;
+		std::filesystem::create_directories(path, error);
+		userDataDir = path.string().c_str();
+	}
+#endif
+
+	return userDataDir;
 }
