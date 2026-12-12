@@ -39,6 +39,8 @@ int main() {
     expect(std::fabs(scanType<double>("150%") - 150.0) < 1e-9, "150%");
     expect(std::fabs(scanType<double>("50.0%") - 50.0) < 1e-9, "50.0%");
     expect(std::fabs(scanType<double>("0.3%") - 0.3) < 1e-9, "0.3%");
+    expect(std::fabs(scanType<double>("100f") - 100.0) < 1e-9, "100f");
+    expect(std::fabs(scanType<double>("200F") - 200.0) < 1e-9, "200F");
     expect(std::fabs(scanType<double>("0.5") - 0.5) < 1e-9, "0.5");
     expect(std::fabs(scanType<double>("-12.25") + 12.25) < 1e-9, "-12.25");
     expect(scanType<int>("42") == 42, "int 42");
